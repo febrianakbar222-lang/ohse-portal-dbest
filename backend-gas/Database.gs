@@ -13,7 +13,7 @@ const DB_CONFIG = {
   PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
   PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
   PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
-  CURRENT_SCHEMA_VER: '3.2'
+  CURRENT_SCHEMA_VER: '3.3'
 };
 
 var _CACHED_SS_ = null;
@@ -77,7 +77,11 @@ const DB_SCHEMAS = {
     'id', 'no_registrasi', 'tanggal_mcu', 'title', 'perusahaan',
     'jumlah_manpower', 'tanggal_expired', 'hasil', 'status_medis',
     'dokter_pemeriksa', 'catatan_dokter', 'verified_at',
-    'status', 'catatan', 'file_url', 'creator', 'created_at'
+    'status', 'catatan', 'file_url', 'creator', 'created_at',
+    'nama_karyawan', 'nik', 'noid', 'jabatan', 'departemen',
+    'klinik_pemeriksa', 'no_sertifikat', 'no_rujukan',
+    'catatan_follow_up', 'followup_file_url', 'followup_catatan_kontraktor',
+    'followup_count', 'riwayat_json'
   ],
   Manpower: [
     'id', 'no_registrasi', 'nama', 'nik', 'noid', 'perusahaan',
@@ -95,7 +99,8 @@ const DB_SCHEMAS = {
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
     'jabatan', 'departemen', 'perusahaan', 'subcontractor',
     'type_card', 'gol_darah', 'phone', 'expired_date', 'status',
-    'catatan', 'file_url', 'creator', 'created_at'
+    'catatan', 'file_url', 'creator', 'created_at',
+    'no_sertifikat_mcu', 'mcu_id'
   ],
   Simper: [
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
@@ -577,41 +582,78 @@ function seedInitialData_(ss, clearExisting) {
     { id: 'UNT-07', tipe_master: 'Unit Commissioning', nama_unit: 'Excavator Hydraulic', kode: 'COMM-EX', keterangan: 'Wajib SPIP' }
   ]);
 
-  // 4. MCU (dengan alur Verifikasi Dokter -> Approval Owner)
+  // 4. MCU (Alur Lengkap: Pengajuan -> Dokter [FIT/Follow Up] -> Sertifikat / Rujukan -> Mine Permit)
   seedBulk('MCU', [
     {
-      id: 'MCU-001', no_registrasi: 'MCU/CAM/2026/001', tanggal_mcu: dateOffsetStr_(-20),
-      title: 'MCU Tahunan Batch 1 - Pit Utara', perusahaan: 'PT Cemerlang Asa Mandiri',
-      jumlah_manpower: '18', tanggal_expired: dateOffsetStr_(180), hasil: 'Fit to Work',
-      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      id: 'MCU-001', no_registrasi: 'MCU/2026/12/0001', tanggal_mcu: dateOffsetStr_(-20),
+      title: 'MCU Berkala Tahunan', perusahaan: 'PT Cemerlang Asa Mandiri',
+      jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(345), hasil: 'Fit to Work',
+      status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
       catatan_dokter: 'Hasil lab, EKG, & audiometri normal. Layak kerja penuh.',
-      verified_at: dateOffsetStr_(-19), status: 'Approve',
-      catatan: 'Disetujui OHSE Owner', creator: 'OHSE CAM (Owner)'
+      verified_at: dateOffsetStr_(-19), status: 'Sertifikat Terbit (FIT)',
+      catatan: 'Pengajuan MCU berkala', creator: 'Admin Sistem OHSE',
+      nama_karyawan: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'CAM-0101',
+      jabatan: 'Safety Inspector', departemen: 'OHSE', klinik_pemeriksa: 'RS Siloam Balikpapan',
+      no_sertifikat: 'CERT-MCU/2026/12/0001', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-20), aktor: 'Admin Sistem OHSE', role: 'Admin', aksi: 'PENGAJUAN', catatan: 'Pengajuan hasil MCU awal' },
+        { waktu: dateOffsetStr_(-19), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FIT', nomor: 'CERT-MCU/2026/12/0001', catatan: 'Layak kerja penuh (Fit to Work).' }
+      ])
     },
     {
-      id: 'MCU-002', no_registrasi: 'MCU/MTS/2026/014', tanggal_mcu: dateOffsetStr_(-3),
-      title: 'MCU Operator DT & Excavator Shift 1', perusahaan: 'PT Mitra Tambang Sejahtera',
-      jumlah_manpower: '12', tanggal_expired: dateOffsetStr_(365), hasil: 'Menunggu Pemeriksaan',
+      id: 'MCU-002', no_registrasi: 'MCU/2026/12/0002', tanggal_mcu: dateOffsetStr_(-4),
+      title: 'MCU Berkala Operator', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(360), hasil: 'Fit to Work',
+      status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: 'Kondisi kesehatan baik, sertifikat MCU diterbitkan.',
+      verified_at: dateOffsetStr_(-3), status: 'Sertifikat Terbit (FIT)',
+      catatan: 'Siap digunakan untuk pengajuan Mine Permit', creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MTS-0214',
+      jabatan: 'Operator Excavator', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
+      no_sertifikat: 'CERT-MCU/2026/12/0002', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-4), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU Operator Excavator' },
+        { waktu: dateOffsetStr_(-3), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FIT', nomor: 'CERT-MCU/2026/12/0002', catatan: 'Fit to Work.' }
+      ])
+    },
+    {
+      id: 'MCU-003', no_registrasi: 'MCU/2026/12/0003', tanggal_mcu: dateOffsetStr_(-3),
+      title: 'MCU Karyawan Baru', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: '', hasil: 'Follow Up',
+      status_medis: 'Follow Up', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: 'Tekanan darah 160/100 mmHg. Wajib konsul penyakit dalam & cek ulang TD.',
+      verified_at: dateOffsetStr_(-2), status: 'Perlu Follow Up',
+      catatan: 'Pengajuan MCU karyawan baru', creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Slamet Riyadi', nik: '6402012203930099', noid: 'MTS-0318',
+      jabatan: 'Helper Produksi', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
+      no_sertifikat: '', no_rujukan: 'RUJ-MCU/2026/12/0001',
+      catatan_follow_up: 'Tekanan darah tinggi (160/100). Lampirkan surat keterangan dokter spesialis penyakit dalam & hasil kontrol tekanan darah terbaru.',
+      followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-3), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal' },
+        { waktu: dateOffsetStr_(-2), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FOLLOW_UP', nomor: 'RUJ-MCU/2026/12/0001', catatan: 'Tekanan darah tinggi, wajib follow up spesialis.' }
+      ])
+    },
+    {
+      id: 'MCU-004', no_registrasi: 'MCU/2026/12/0004', tanggal_mcu: dateOffsetStr_(-1),
+      title: 'MCU Pra-Kerja Driver DT', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
       status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
-      status: 'Menunggu Dokter', catatan: 'Diajukan kontraktor MTS untuk verifikasi dokter',
-      creator: 'Admin HSE Mitra Tambang'
-    },
-    {
-      id: 'MCU-003', no_registrasi: 'MCU/MTS/2026/018', tanggal_mcu: dateOffsetStr_(-2),
-      title: 'MCU Perpanjangan Mekanik Workshop', perusahaan: 'PT Mitra Tambang Sejahtera',
-      jumlah_manpower: '6', tanggal_expired: dateOffsetStr_(350), hasil: 'Fit with Note',
-      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
-      catatan_dokter: '1 karyawan disarankan kontrol tekanan darah 3 bulan lagi.',
-      verified_at: dateOffsetStr_(-1), status: 'Menunggu Approval Owner',
-      catatan: 'Sudah diverifikasi dokter, menunggu approval Owner', creator: 'Admin HSE Mitra Tambang'
-    },
-    {
-      id: 'MCU-004', no_registrasi: 'MCU/KHM/2026/009', tanggal_mcu: dateOffsetStr_(-1),
-      title: 'MCU Karyawan Baru Hauling', perusahaan: 'PT Kalimantan Hauling Mandiri',
-      jumlah_manpower: '5', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
-      status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
-      status: 'Menunggu Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
-      creator: 'Rudi Hartono'
+      status: 'Menunggu Verifikasi Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
+      creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Bambang Susilo', nik: '6402011109920045', noid: 'MTS-0412',
+      jabatan: 'Driver DT', departemen: 'Hauling', klinik_pemeriksa: 'Prodia Samarinda',
+      no_sertifikat: '', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-1), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal untuk diverifikasi dokter' }
+      ])
     }
   ]);
 
@@ -631,11 +673,10 @@ function seedInitialData_(ss, clearExisting) {
     { id: 'IND-003', no_registrasi: 'IND/NGS/2026/022', tanggal: dateOffsetStr_(-1), title: 'Induksi Visitor & Survei Geoteknik', perusahaan: 'PT Nusantara Geoteknik Solusi', form_pengajuan: 'Induksi Visitor', jumlah_peserta: '3', status: 'Open', catatan: 'Jadwal lapangan besok', creator: 'OHSE CAM (Owner)' }
   ]);
 
-  // 7. Mine Permit
+  // 7. Mine Permit (Terhubung dengan Sertifikat MCU FIT)
   seedBulk('MinePermit', [
-    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-60), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(150), status: 'Approve', catatan: 'Sinkron dari MCU', creator: 'OHSE CAM (Owner)' },
-    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-90), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(18), status: 'Approve', catatan: 'Segera perpanjang', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'MPM-003', no_registrasi: 'MP/MTS/2026/025', tanggal: dateOffsetStr_(-2), noid: 'MTS-0318', nama: 'Slamet Riyadi', nik: '6402012203930099', jabatan: 'Helper Produksi', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'B', phone: '0812-5555-0199', expired_date: dateOffsetStr_(340), status: 'Open', catatan: 'Pengajuan Mine Permit baru', creator: 'Admin HSE Mitra Tambang' }
+    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-18), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(345), status: 'Approve', catatan: 'Terbit berdasarkan Sertifikat MCU FIT', creator: 'OHSE CAM (Owner)', no_sertifikat_mcu: 'CERT-MCU/2026/12/0001', mcu_id: 'MCU-001' },
+    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-2), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(360), status: 'Open', catatan: 'Pengajuan Mine Permit menggunakan Sertifikat MCU FIT', creator: 'Admin HSE Mitra Tambang', no_sertifikat_mcu: 'CERT-MCU/2026/12/0002', mcu_id: 'MCU-002' }
   ]);
 
   // 8. SIMPER
