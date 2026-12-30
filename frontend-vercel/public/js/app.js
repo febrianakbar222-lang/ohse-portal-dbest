@@ -17,12 +17,12 @@ const APP = {
     app_name: 'OHSE Portal',
     company_name: '',
     app_tagline: 'Periksa. Laporkan. Pulang selamat.',
-    app_subtitle: 'Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
-    hero_badge: 'OHSE Digital Platform • V3.2',
+    app_subtitle: 'Platform digital terpadu OHSE untuk mengelola MCU & verifikasi medis Dokter, Induksi, Mine Permit berfoto, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
+    hero_badge: 'OHSE Digital Platform • High-Voltage Safety',
     logo_url: '',
     footer_text: '© Copyright OHSE Portal',
     contact_email: 'ohse@perusahaan.co.id',
-    contact_phone: '+62 541 000 0000',
+    contact_phone: '+62 21 0000 0000',
     contact_address: 'Site Operasional',
     faq_json: '[]'
   },
@@ -184,6 +184,16 @@ async function gasCall(fnName, ...args) {
       payload = { id: args[1], data: args[2] || {} }; break;
     case 'apiGetFitMcuCertificates':
       action = 'getFitMcuCertificates'; token = args[0] || ''; break;
+    case 'apiGetEligibleForMinePermit':
+      action = 'getEligibleForMinePermit'; token = args[0] || ''; break;
+    case 'apiGetApprovedMinePermits':
+      action = 'getApprovedMinePermits'; token = args[0] || ''; break;
+    case 'apiUploadPhoto':
+      action = 'uploadPhoto'; token = args[0] || '';
+      payload = { fileName: args[1], mimeType: args[2], base64Data: args[3] }; break;
+    case 'apiToggleUserStatus':
+      action = 'toggleUserStatus'; token = args[0] || '';
+      payload = { id: args[1], status: args[2] }; break;
     case 'apiSyncPermitFromMcu':
       action = 'syncPermitFromMcu'; token = args[0] || ''; break;
     case 'apiUploadAttachment':
@@ -293,6 +303,11 @@ function showLandingScreen() {
   document.getElementById('login-screen').classList.add('d-none-strict');
   document.getElementById('landing-screen').classList.remove('d-none-strict');
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function openSafetyMessageModal() {
+  const el = document.getElementById('safetyMessageModal');
+  if (el) bootstrap.Modal.getOrCreateInstance(el).show();
 }
 
 function showLoginScreen() {
@@ -420,8 +435,8 @@ async function handleLogout() {
  * 3. MODULE CONFIGURATIONS
  * ============================================================================ */
 const COMPANIES_DEFAULT = [
-  'PT Cemerlang Asa Mandiri', 'PT Mitra Tambang Sejahtera',
-  'PT Kalimantan Hauling Mandiri', 'PT Borneo Energi Perkasa', 'PT Nusantara Geoteknik Solusi'
+  'PT Owner Utama', 'PT Mitra Kontraktor A',
+  'PT Mitra Kontraktor B', 'PT Mitra Support C'
 ];
 
 function getCompanyOptions() {
@@ -493,23 +508,24 @@ const MODULE_CONFIGS = {
     columns: [
       { key: 'tanggal', label: 'Tanggal' },
       { key: 'no_registrasi', label: 'No Registrasi' },
-      { key: 'title', label: 'Title' },
+      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)' },
+      { key: 'nama_karyawan', label: 'Nama Karyawan' },
       { key: 'perusahaan', label: 'Perusahaan' },
-      { key: 'form_pengajuan', label: 'Form Pengajuan' },
-      { key: 'jumlah_peserta', label: 'Peserta' },
+      { key: 'sertifikat_induksi_url', label: 'Sertifikat Induksi', type: 'link' },
       { key: 'status', label: 'Status', type: 'status' },
-      { key: 'creator', label: 'Creator' }
+      { key: 'approved_by', label: 'Approved By' }
     ],
     fields: [
-      { key: 'no_registrasi', label: 'No Registrasi Induksi', required: true },
+      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)', required: true },
+      { key: 'no_registrasi', label: 'No Registrasi Induksi' },
       { key: 'tanggal', label: 'Tanggal Induksi', type: 'date', required: true },
       { key: 'title', label: 'Judul Induksi', required: true },
       { key: 'perusahaan', label: 'Perusahaan', type: 'company', required: true },
       { key: 'form_pengajuan', label: 'Jenis Pengajuan', type: 'select', options: ['Induksi Umum', 'Re-Induction', 'Induksi Visitor', 'Induksi Khusus'] },
       { key: 'jumlah_peserta', label: 'Jumlah Peserta', type: 'number', defaultValue: '1' },
+      { key: 'sertifikat_induksi_url', label: 'Upload Sertifikat Induksi (Foto/PDF)', type: 'file' },
       { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Approve', 'Reject'], defaultValue: 'Open', ownerOnly: true },
-      { key: 'catatan', label: 'Catatan', type: 'textarea' },
-      { key: 'file_url', label: 'Lampiran Daftar Hadir', type: 'file' }
+      { key: 'catatan', label: 'Catatan', type: 'textarea' }
     ]
   },
 
@@ -517,9 +533,9 @@ const MODULE_CONFIGS = {
     title: 'Mine Permit', breadcrumb: 'History / Mine Permit', sheet: 'MinePermit',
     hasZoneCards: true, hasApproval: true, hasCompanyFilter: true, hasSyncMcu: true, printableType: 'MINE PERMIT CARD',
     columns: [
-      { key: 'no_registrasi', label: 'No Registrasi' },
-      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)' },
-      { key: 'noid', label: 'Noid' },
+      { key: 'no_registrasi', label: 'No Mine Permit' },
+      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU' },
+      { key: 'no_induksi', label: 'No Induksi' },
       { key: 'nama', label: 'Nama Employee' },
       { key: 'jabatan', label: 'Jabatan' },
       { key: 'perusahaan', label: 'Perusahaan' },
@@ -528,11 +544,13 @@ const MODULE_CONFIGS = {
     ],
     fields: [
       { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)', required: true },
-      { key: 'no_registrasi', label: 'No Register Permit', required: true },
+      { key: 'no_induksi', label: 'No Induksi (Approve)', required: true },
+      { key: 'no_registrasi', label: 'No Register Permit' },
       { key: 'tanggal', label: 'Tanggal Pengajuan', type: 'date', required: true },
       { key: 'noid', label: 'Noid', required: true },
       { key: 'nama', label: 'Nama Lengkap', required: true },
       { key: 'nik', label: 'NIK' },
+      { key: 'tanggal_lahir', label: 'Tanggal Lahir', type: 'date' },
       { key: 'jabatan', label: 'Jabatan' },
       { key: 'departemen', label: 'Departemen' },
       { key: 'perusahaan', label: 'Perusahaan', type: 'company', required: true },
@@ -540,7 +558,9 @@ const MODULE_CONFIGS = {
       { key: 'type_card', label: 'Type Card', type: 'select', options: ['Full Access', 'Mining Area', 'Hauling Road', 'Office & Workshop', 'Visitor'] },
       { key: 'gol_darah', label: 'Golongan Darah', type: 'select', options: ['A', 'B', 'AB', 'O', '-'] },
       { key: 'phone', label: 'No Telepon' },
+      { key: 'emergency_contact', label: 'Kontak Darurat' },
       { key: 'expired_date', label: 'Expired MCU / Permit', type: 'date' },
+      { key: 'foto_url', label: 'Pas Foto Mine Permit', type: 'file' },
       { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Approve', 'Reject'], defaultValue: 'Open', ownerOnly: true },
       { key: 'catatan', label: 'Catatan', type: 'textarea' },
       { key: 'file_url', label: 'Berkas Permit (KTP/SPDK)', type: 'file' }
@@ -551,18 +571,20 @@ const MODULE_CONFIGS = {
     title: 'SIMPER', breadcrumb: 'History / SIMPER', sheet: 'Simper',
     hasZoneCards: true, hasApproval: true, hasCompanyFilter: true, printableType: 'KARTU SIMPER',
     columns: [
-      { key: 'no_registrasi', label: 'No Register' },
-      { key: 'tanggal', label: 'Tanggal' },
+      { key: 'no_registrasi', label: 'No SIMPER' },
+      { key: 'no_mine_permit', label: 'No Mine Permit' },
       { key: 'nama', label: 'Nama' },
-      { key: 'noid', label: 'Noid' },
       { key: 'perusahaan', label: 'Perusahaan' },
       { key: 'jenis_sim', label: 'Jenis SIM' },
       { key: 'unit_authority', label: 'Unit / Authority' },
+      { key: 'bukti_teori_url', label: 'Teori', type: 'link' },
+      { key: 'bukti_praktek_url', label: 'Praktek', type: 'link' },
       { key: 'expired_date', label: 'Expired SIM', type: 'expiry' },
       { key: 'status', label: 'Status', type: 'status' }
     ],
     fields: [
-      { key: 'no_registrasi', label: 'No Register SIMPER', required: true },
+      { key: 'no_mine_permit', label: 'No Mine Permit (Approve)', required: true },
+      { key: 'no_registrasi', label: 'No Register SIMPER' },
       { key: 'tanggal', label: 'Tanggal Pengajuan', type: 'date', required: true },
       { key: 'noid', label: 'Noid', required: true },
       { key: 'nama', label: 'Nama Employee', required: true },
@@ -574,12 +596,13 @@ const MODULE_CONFIGS = {
       { key: 'simpol', label: 'Nomor SIMPOL' },
       { key: 'unit_authority', label: 'Unit & Authority' },
       { key: 'expired_date', label: 'Tanggal Expired SIM', type: 'date' },
-      { key: 'nilai_p2h', label: 'Nilai P2H', type: 'number' },
+      { key: 'nilai_p2h', label: 'Nilai Teori / P2H', type: 'number' },
       { key: 'nilai_praktek', label: 'Nilai Praktek', type: 'number' },
+      { key: 'bukti_teori_url', label: 'Bukti Test Teori', type: 'file' },
+      { key: 'bukti_praktek_url', label: 'Bukti Test Praktek', type: 'file' },
       { key: 'jenis_pengajuan', label: 'Jenis Pengajuan', type: 'select', options: ['Baru', 'Perpanjangan', 'Penambahan'], defaultValue: 'Baru' },
-      { key: 'status', label: 'Status', type: 'select', options: ['Draft', 'Open', 'Approve', 'Reject'], defaultValue: 'Open', ownerOnly: true },
-      { key: 'remarks', label: 'Remarks', type: 'textarea' },
-      { key: 'file_url', label: 'Berkas DDT / SIM / Teori', type: 'file' }
+      { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Approve', 'Reject'], defaultValue: 'Open', ownerOnly: true },
+      { key: 'remarks', label: 'Remarks', type: 'textarea' }
     ]
   },
 
@@ -799,7 +822,7 @@ const MODULE_CONFIGS = {
       { key: 'judul', label: 'Judul Kuis', required: true }, { key: 'topik', label: 'Topik (opsional)' },
       { key: 'mode', label: 'Mode Kuis', type: 'select', options: ['Kuis Reguler', 'Kuis Demo', 'Lomba 3 Babak'] },
       { key: 'jumlah_soal', label: 'Jumlah Soal', type: 'number', defaultValue: '10' },
-      { key: 'kode_sesi', label: 'Kode Sesi', defaultValue: 'CAM-2026' },
+      { key: 'kode_sesi', label: 'Kode Sesi', defaultValue: 'OHSE-2026' },
       { key: 'status', label: 'Status', type: 'select', options: ['Aktif', 'Draft', 'Arsip'], defaultValue: 'Aktif' }
     ]
   },
@@ -836,7 +859,7 @@ const MODULE_CONFIGS = {
       { key: 'jabatan', label: 'Jabatan' },
       { key: 'phone', label: 'No Telepon' },
       { key: 'role', label: 'Role Akses', type: 'select', options: ['Admin', 'Owner', 'Dokter', 'Kontraktor'], defaultValue: 'Kontraktor', required: true },
-      { key: 'status', label: 'Status Aktivasi', type: 'select', options: ['Aktif', 'Belum aktivasi'], defaultValue: 'Aktif' }
+      { key: 'status', label: 'Status Aktivasi', type: 'select', options: ['Aktif', 'Tidak aktif'], defaultValue: 'Aktif' }
     ]
   },
 
@@ -846,6 +869,7 @@ const MODULE_CONFIGS = {
 
   out_mcu: { title: 'MCU Menunggu Approval Owner', breadcrumb: 'Outstanding / MCU', sheet: 'MCU', fixedFilter: { status: 'Menunggu Approval Owner' }, hasApproval: true, inheritFrom: 'mcu' },
   out_induksi: { title: 'Induction Outstanding', breadcrumb: 'Outstanding / Induction', sheet: 'Induksi', fixedFilter: { status: 'Open' }, hasApproval: true, inheritFrom: 'induksi' },
+  out_permit: { title: 'Mine Permit Outstanding', breadcrumb: 'Outstanding / Mine Permit', sheet: 'MinePermit', fixedFilter: { status: 'Open' }, hasApproval: true, inheritFrom: 'permit' },
   out_spip: { title: 'SPIP Outstanding', breadcrumb: 'Outstanding / SPIP', sheet: 'SPIP', fixedFilter: { status: 'Proses' }, hasApproval: true, inheritFrom: 'spip' },
   out_simper: { title: 'SIMPER Outstanding', breadcrumb: 'Outstanding / SIMPER', sheet: 'Simper', fixedFilter: { status: 'Open' }, hasApproval: true, inheritFrom: 'simper' },
 
@@ -993,6 +1017,7 @@ async function navigate(route, params = {}) {
   if (route === 'dashboard') return renderDashboard();
   if (route === 'mcu') return renderMcuPage(false);
   if (route === 'verifikasi_mcu') return renderMcuPage(true);
+  if (route === 'accounts') return renderAccountsPage();
   if (route === 'app_settings') return renderAppSettingsPage();
   if (route === 'log_aktivitas') return renderActivityLogPage();
   if (route === 'monitoring') return renderMonitoringPage();
@@ -1403,7 +1428,7 @@ function drawMcuWorkflowView() {
     if (fit) {
       actionBtns.push(`<button class="btn btn-sm btn-success py-0 px-2" onclick="openMcuCertificatePrint('${esc(r.id)}')" title="Unduh / Cetak Sertifikat MCU"><i class="bi bi-award me-1"></i>Sertifikat</button>`);
       if (!isRole('Dokter')) {
-        actionBtns.push(`<button class="btn btn-sm btn-primary py-0 px-2" onclick="startMinePermitFromMcu('${esc(r.no_sertifikat)}')" title="Gunakan Sertifikat untuk Ajukan Mine Permit"><i class="bi bi-person-badge"></i></button>`);
+        actionBtns.push(`<button class="btn btn-sm btn-primary py-0 px-2" onclick="startInduksiFromMcu('${esc(r.no_sertifikat)}')" title="Lanjut Ajukan Induksi (Syarat MCU FIT terpenuhi)"><i class="bi bi-person-video3"></i></button>`);
       }
     }
 
@@ -1728,7 +1753,7 @@ function openMcuDetailModal(id) {
   if (fit) {
     btns.push(`<button class="btn btn-success btn-sm rounded-pill px-3" onclick="openMcuCertificatePrint('${esc(rec.id)}')"><i class="bi bi-award me-1"></i>Unduh / Cetak Sertifikat MCU</button>`);
     if (!isRole('Dokter')) {
-      btns.push(`<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startMinePermitFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-badge me-1"></i>Ajukan Mine Permit</button>`);
+      btns.push(`<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startInduksiFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-video3 me-1"></i>Lanjut Ajukan Induksi</button>`);
     }
   }
   if (needFu) {
@@ -1790,7 +1815,7 @@ function openMcuCertificatePrint(id) {
         <div class="row mt-4 pt-2 align-items-end">
           <div class="col-7 small text-muted">
             <div class="p-2 bg-light rounded border">
-              <strong>Syarat Mine Permit:</strong> Gunakan Nomor Sertifikat <code class="fw-bold text-success">${esc(rec.no_sertifikat)}</code> saat mengajukan permohonan Mine Permit di ${esc(s.app_name || 'OHSE Portal')}.
+              <strong>Alur Lanjutan:</strong> Gunakan Nomor Sertifikat <code class="fw-bold text-success">${esc(rec.no_sertifikat)}</code> untuk mengajukan <strong>Induksi</strong>, kemudian setelah Induksi Approved lanjutkan pengajuan <strong>Mine Permit &amp; SIMPER</strong> di ${esc(s.app_name || 'OHSE Portal')}.
             </div>
           </div>
           <div class="col-5 text-center small">
@@ -1806,7 +1831,7 @@ function openMcuCertificatePrint(id) {
   document.getElementById('detailModalFooter').innerHTML = `
     <div class="d-flex flex-wrap gap-2">
       <button class="btn btn-success btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Cetak / Unduh PDF Sertifikat</button>
-      ${!isRole('Dokter') ? `<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startMinePermitFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-badge me-1"></i>Lanjut Ajukan Mine Permit</button>` : ''}
+      ${!isRole('Dokter') ? `<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startInduksiFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-video3 me-1"></i>Lanjut Ajukan Induksi</button>` : ''}
     </div>
     <button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
@@ -1877,12 +1902,15 @@ function openMcuReferralPrint(id) {
   bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
 }
 
-async function startMinePermitFromMcu(certNo) {
-  await navigate('permit');
-  openMinePermitFormModal(null, certNo);
+async function startInduksiFromMcu(certNo) {
+  await navigate('induksi');
+  openInduksiFormModal(null, certNo);
 }
 
-async function openMinePermitFormModal(editId = null, preselectedCert = '') {
+/* ============================================================================
+ * 6B. FORM PENGAJUAN INDUKSI (WAJIB SERTIFIKAT MCU FIT + UPLOAD SERTIFIKAT INDUKSI)
+ * ============================================================================ */
+async function openInduksiFormModal(editId = null, preselectedCert = '') {
   showLoader('Memeriksa Sertifikat MCU berstatus FIT...');
   try {
     const res = await gasCall('apiGetFitMcuCertificates', APP.token);
@@ -1901,73 +1929,468 @@ async function openMinePermitFormModal(editId = null, preselectedCert = '') {
   if (!certs.length && !existing) {
     Swal.fire({
       icon: 'warning',
-      title: 'Belum Ada Sertifikat MCU FIT',
-      html: 'Pengajuan <strong>Mine Permit</strong> mewajibkan <strong>Sertifikat MCU berstatus FIT</strong> yang telah diterbitkan oleh Dokter Perusahaan.<br><br>Silakan ajukan MCU terlebih dahulu dan tunggu verifikasi Dokter.',
+      title: 'Syarat Induksi Belum Terpenuhi',
+      html: 'Pengajuan <strong>Induksi</strong> mewajibkan pekerja sudah mendapatkan <strong>Sertifikat MCU berstatus FIT</strong> dari Dokter Perusahaan terlebih dahulu.<br><br>Silakan ajukan MCU dan tunggu verifikasi Dokter.',
       confirmButtonText: 'Buka Menu MCU'
     }).then(r => { if (r.isConfirmed) navigate('mcu'); });
     return;
   }
 
-  APP.editingRoute = 'permit';
-  APP.editingSheet = 'MinePermit';
+  APP.editingRoute = APP.currentRoute || 'induksi';
+  APP.editingSheet = 'Induksi';
   APP.editingId = editId;
-  document.getElementById('formModalTitle').textContent = (existing ? 'Edit ' : 'Ajukan ') + 'Mine Permit (Wajib Sertifikat MCU FIT)';
+  document.getElementById('formModalTitle').textContent = (existing ? 'Edit ' : 'Ajukan ') + 'Induksi (Wajib Sertifikat MCU FIT)';
 
   const today = new Date().toISOString().slice(0, 10);
   const certOpts = certs.map(c => `<option value="${esc(c.no_sertifikat)}" ${selCert === c.no_sertifikat ? 'selected' : ''}>${esc(c.no_sertifikat)} — ${esc(c.nama_karyawan)} (${esc(c.perusahaan)}) [Exp: ${esc(c.tanggal_expired)}]</option>`).join('');
 
   document.getElementById('formModalBody').innerHTML = `
-    <div class="alert alert-success py-2 small mb-3">
-      <i class="bi bi-award me-1"></i><strong>Syarat Wajib Mine Permit:</strong> Pilih <strong>Sertifikat MCU FIT</strong> yang diterbitkan Dokter. Identitas pekerja &amp; masa berlaku Mine Permit akan terisi otomatis mengikuti Sertifikat MCU.
+    <div class="alert alert-info py-2 small mb-3">
+      <i class="bi bi-shield-check me-1"></i><strong>Tahap 2 dari 4 (Induksi):</strong> Pilih pekerja yang sudah memiliki <strong>Sertifikat MCU FIT</strong> dari Dokter, lalu unggah <strong>Sertifikat Induksi (Foto/PDF)</strong> untuk diverifikasi &amp; disetujui oleh Owner / Admin.
     </div>
     <div class="row g-3">
       <div class="col-12">
-        <label class="form-label small fw-bold text-success">Sertifikat MCU (FIT) *</label>
-        <select name="no_sertifikat_mcu" id="mp-cert-select" class="form-select form-select-sm border-success" required onchange="onSelectMcuCertForPermit(this.value)">
+        <label class="form-label small fw-bold text-success">1. Pilih Sertifikat MCU (FIT) *</label>
+        <select name="no_sertifikat_mcu" id="ind-cert-select" class="form-select form-select-sm border-success" required onchange="onSelectMcuCertForInduksi(this.value)">
           <option value="">-- Pilih Sertifikat MCU FIT --</option>
           ${certOpts}
         </select>
       </div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">No Register Mine Permit *</label><input name="no_registrasi" class="form-control form-control-sm" value="${esc(existing ? existing.no_registrasi : ('MP/' + new Date().getFullYear() + '/' + String(Math.floor(100 + Math.random() * 900))))}" required></div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">Tanggal Pengajuan *</label><input type="date" name="tanggal" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal : today)}" required></div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input name="nama" id="mp-nama" class="form-control form-control-sm" value="${esc(existing ? existing.nama : '')}" required></div>
-      <div class="col-md-3"><label class="form-label small fw-semibold">NIK</label><input name="nik" id="mp-nik" class="form-control form-control-sm" value="${esc(existing ? existing.nik : '')}"></div>
-      <div class="col-md-3"><label class="form-label small fw-semibold">Noid *</label><input name="noid" id="mp-noid" class="form-control form-control-sm" value="${esc(existing ? existing.noid : '')}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Karyawan *</label><input name="nama_karyawan" id="ind-nama" class="form-control form-control-sm" value="${esc(existing ? existing.nama_karyawan : '')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">NIK</label><input name="nik" id="ind-nik" class="form-control form-control-sm" value="${esc(existing ? existing.nik : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Noid</label><input name="noid" id="ind-noid" class="form-control form-control-sm" value="${esc(existing ? existing.noid : '')}"></div>
       <div class="col-md-6"><label class="form-label small fw-semibold">Perusahaan *</label>
-        <select name="perusahaan" id="mp-perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}" ${(existing && existing.perusahaan === c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-      <div class="col-md-3"><label class="form-label small fw-semibold">Jabatan</label><input name="jabatan" id="mp-jabatan" class="form-control form-control-sm" value="${esc(existing ? existing.jabatan : '')}"></div>
-      <div class="col-md-3"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" id="mp-dept" class="form-control form-control-sm" value="${esc(existing ? existing.departemen : '')}"></div>
-      <div class="col-md-4"><label class="form-label small fw-semibold">Type Card *</label>
-        <select name="type_card" class="form-select form-select-sm" required>${['Full Access', 'Mining Area', 'Hauling Road', 'Office & Workshop', 'Visitor'].map(o => `<option ${(existing && existing.type_card === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
-      <div class="col-md-4"><label class="form-label small fw-semibold">Golongan Darah</label>
-        <select name="gol_darah" class="form-select form-select-sm">${['O', 'A', 'B', 'AB', '-'].map(o => `<option ${(existing && existing.gol_darah === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
-      <div class="col-md-4"><label class="form-label small fw-semibold">Masa Berlaku (Ikut MCU) *</label><input type="date" name="expired_date" id="mp-exp" class="form-control form-control-sm bg-light" value="${esc(existing ? existing.expired_date : '')}" required></div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">No Telepon</label><input name="phone" class="form-control form-control-sm" value="${esc(existing ? existing.phone : '')}"></div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">Subcontractor</label><input name="subcontractor" class="form-control form-control-sm" value="${esc(existing ? existing.subcontractor : '-')}"></div>
-      <div class="col-12"><label class="form-label small fw-semibold">Lampiran Pendukung (KTP / SPDK / Permohonan)</label>
+        <select name="perusahaan" id="ind-perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}" ${(existing && existing.perusahaan === c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Jabatan</label><input name="jabatan" id="ind-jabatan" class="form-control form-control-sm" value="${esc(existing ? existing.jabatan : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" id="ind-dept" class="form-control form-control-sm" value="${esc(existing ? existing.departemen : '')}"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Tanggal Induksi *</label><input type="date" name="tanggal" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal : today)}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Jenis Pengajuan *</label>
+        <select name="form_pengajuan" class="form-select form-select-sm" required>${['Induksi Umum', 'Re-Induction', 'Induksi Visitor', 'Induksi Khusus'].map(o => `<option ${(existing && existing.form_pengajuan === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Judul / Sesi Induksi *</label><input name="title" class="form-control form-control-sm" value="${esc(existing ? existing.title : 'Induksi Keselamatan Umum')}" required></div>
+      <div class="col-12">
+        <label class="form-label small fw-bold text-primary">2. Upload Sertifikat Induksi (Foto / PDF ke Google Drive) *</label>
         <div class="input-group input-group-sm">
-          <input type="text" class="form-control" name="file_url" id="inp-mp-file" value="${esc(existing ? existing.file_url : '')}" placeholder="URL lampiran atau unggah file...">
-          <input type="file" class="form-control" onchange="handleDriveFileUpload(this, 'inp-mp-file')">
-        </div></div>
+          <input type="text" class="form-control" name="sertifikat_induksi_url" id="inp-ind-cert-file" value="${esc(existing ? (existing.sertifikat_induksi_url || existing.file_url || '') : '')}" required placeholder="Pilih file Sertifikat Induksi (Foto/PDF) atau tempel URL...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-ind-cert-file')">
+        </div>
+      </div>
       <div class="col-12"><label class="form-label small fw-semibold">Catatan</label><textarea name="catatan" class="form-control form-control-sm" rows="2">${esc(existing ? existing.catatan : '')}</textarea></div>
-      ${!isRole('Kontraktor') ? `<div class="col-md-6"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm">${['Open', 'Approve', 'Reject'].map(o => `<option ${(existing && existing.status === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
+      <input type="hidden" name="jumlah_peserta" value="1">
+      ${!isRole('Kontraktor') ? `<div class="col-md-6"><label class="form-label small fw-semibold">Status Approval</label><select name="status" class="form-select form-select-sm">${['Open', 'Approve', 'Reject'].map(o => `<option ${(existing && existing.status === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
     </div>`;
 
-  if (selCert && !existing) onSelectMcuCertForPermit(selCert);
+  if (selCert && !existing) onSelectMcuCertForInduksi(selCert);
   bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
 }
 
-function onSelectMcuCertForPermit(certNo) {
+function onSelectMcuCertForInduksi(certNo) {
   const c = (APP.fitMcuCertsCache || []).find(x => x.no_sertifikat === certNo);
   if (!c) return;
   const setV = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
-  setV('mp-nama', c.nama_karyawan);
-  setV('mp-nik', c.nik);
-  setV('mp-noid', c.noid);
-  setV('mp-jabatan', c.jabatan);
-  setV('mp-dept', c.departemen);
-  setV('mp-perusahaan', c.perusahaan);
-  setV('mp-exp', c.tanggal_expired);
+  setV('ind-nama', c.nama_karyawan);
+  setV('ind-nik', c.nik);
+  setV('ind-noid', c.noid);
+  setV('ind-jabatan', c.jabatan);
+  setV('ind-dept', c.departemen);
+  setV('ind-perusahaan', c.perusahaan);
+}
+
+/* ============================================================================
+ * 6C. FORM MINE PERMIT (WAJIB MCU FIT + INDUKSI APPROVE + IDENTITAS & PAS FOTO)
+ * ============================================================================ */
+APP.eligiblePermitCache = [];
+
+async function openMinePermitFormModal(editId = null, preselectedCert = '') {
+  showLoader('Memeriksa syarat MCU FIT & Induksi Approve...');
+  try {
+    const res = await gasCall('apiGetEligibleForMinePermit', APP.token);
+    APP.eligiblePermitCache = res.eligible || [];
+    hideLoader();
+  } catch (err) {
+    hideLoader();
+    Swal.fire({ icon: 'error', title: 'Gagal Memeriksa Persyaratan', text: err.message });
+    return;
+  }
+
+  const eligible = APP.eligiblePermitCache;
+  const existing = editId ? APP.moduleDataCache.find(r => r.id === editId) : null;
+
+  if (!eligible.length && !existing) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Persyaratan Mine Permit Belum Lengkap',
+      html: 'Pengajuan <strong>Mine Permit</strong> mewajibkan <strong>DUA syarat</strong> telah selesai (Complete):<br><br>1. <strong>Sertifikat MCU berstatus FIT</strong> dari Dokter Perusahaan (belum expired)<br>2. <strong>Sertifikat Induksi berstatus Approve</strong> dari Owner / Admin',
+      showCancelButton: true,
+      confirmButtonText: 'Buka Menu Induksi',
+      cancelButtonText: 'Buka Menu MCU'
+    }).then(r => {
+      if (r.isConfirmed) navigate('induksi');
+      else if (r.dismiss === Swal.DismissReason.cancel) navigate('mcu');
+    });
+    return;
+  }
+
+  APP.editingRoute = APP.currentRoute || 'permit';
+  APP.editingSheet = 'MinePermit';
+  APP.editingId = editId;
+  document.getElementById('formModalTitle').textContent = (existing ? 'Edit ' : 'Ajukan ') + 'Mine Permit (Wajib MCU FIT + Induksi Approve + Pas Foto)';
+
+  const today = new Date().toISOString().slice(0, 10);
+  const elOpts = eligible.map((e, idx) => {
+    const sel = existing
+      ? (existing.no_induksi === e.no_induksi || existing.no_sertifikat_mcu === e.no_sertifikat_mcu)
+      : (preselectedCert && e.no_sertifikat_mcu === preselectedCert);
+    return `<option value="${idx}" ${sel ? 'selected' : ''}>${esc(e.nama)} (${esc(e.perusahaan)}) — MCU: ${esc(e.no_sertifikat_mcu)} | Induksi: ${esc(e.no_induksi)}</option>`;
+  }).join('');
+
+  const curFoto = existing && existing.foto_url ? existing.foto_url : '';
+  const fotoPreviewHtml = curFoto
+    ? `<img src="${esc(curFoto)}" id="mp-foto-preview" class="photo-upload-preview">`
+    : `<div id="mp-foto-preview" class="photo-upload-preview d-flex flex-column align-items-center justify-content-center text-muted small text-center p-1"><i class="bi bi-person-bounding-box fs-4"></i><span style="font-size:10px;">Pas Foto</span></div>`;
+
+  document.getElementById('formModalBody').innerHTML = `
+    <div class="alert alert-success py-2 small mb-3">
+      <i class="bi bi-check2-all me-1"></i><strong>Tahap 3 dari 4 (Mine Permit):</strong> Pilih pekerja yang sudah lengkap <strong>MCU FIT + Induksi Approve</strong>, lengkapi identitas, dan unggah <strong>Pas Foto</strong> untuk dicetak pada kartu Mine Permit setelah disetujui Owner/Admin.
+    </div>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label small fw-bold text-success">1. Pilih Pekerja Eligible (MCU FIT + Induksi Approve) *</label>
+        <select id="mp-eligible-select" class="form-select form-select-sm border-success" ${existing ? '' : 'required'} onchange="onSelectEligibleForPermit(this.value)">
+          <option value="">-- Pilih Pekerja (MCU FIT &amp; Induksi Complete) --</option>
+          ${elOpts}
+        </select>
+      </div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">No. Sertifikat MCU *</label><input name="no_sertifikat_mcu" id="mp-cert" class="form-control form-control-sm bg-light font-monospace" value="${esc(existing ? existing.no_sertifikat_mcu : '')}" readonly required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">No. Induksi (Approve) *</label><input name="no_induksi" id="mp-induksi" class="form-control form-control-sm bg-light font-monospace" value="${esc(existing ? existing.no_induksi : '')}" readonly required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Tanggal Pengajuan *</label><input type="date" name="tanggal" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal : today)}" required></div>
+
+      <div class="col-12">
+        <div class="p-3 rounded-3 bg-light border d-flex flex-wrap align-items-center gap-3">
+          ${fotoPreviewHtml}
+          <div class="flex-grow-1">
+            <label class="form-label small fw-bold text-primary mb-1"><i class="bi bi-camera-fill me-1"></i>2. Upload Pas Foto Kartu Mine Permit (JPG/PNG) *</label>
+            <div class="input-group input-group-sm mb-1">
+              <input type="text" class="form-control" name="foto_url" id="inp-mp-foto" value="${esc(curFoto)}" required placeholder="Unggah pas foto formal pekerja (latar merah/biru)...">
+              <input type="file" class="form-control" accept="image/*" onchange="handleDrivePhotoUpload(this, 'inp-mp-foto', 'mp-foto-preview')">
+            </div>
+            <div class="small text-muted">Foto ini akan tampil otomatis pada Kartu Mine Permit &amp; Kartu SIMPER saat dicetak.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input name="nama" id="mp-nama" class="form-control form-control-sm" value="${esc(existing ? existing.nama : '')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">NIK (KTP) *</label><input name="nik" id="mp-nik" class="form-control form-control-sm" value="${esc(existing ? existing.nik : '')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Noid / ID Karyawan *</label><input name="noid" id="mp-noid" class="form-control form-control-sm" value="${esc(existing ? existing.noid : '')}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Tanggal Lahir *</label><input type="date" name="tanggal_lahir" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal_lahir : '')}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Golongan Darah *</label>
+        <select name="gol_darah" class="form-select form-select-sm" required>${['O', 'A', 'B', 'AB', '-'].map(o => `<option ${(existing && existing.gol_darah === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">No Telepon *</label><input name="phone" class="form-control form-control-sm" value="${esc(existing ? existing.phone : '')}" placeholder="08xxxxxxxxxx" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Kontak Darurat (Nama &amp; HP) *</label><input name="emergency_contact" class="form-control form-control-sm" value="${esc(existing ? existing.emergency_contact : '')}" placeholder="Contoh: Istri / Keluarga - 0812xxxx" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Perusahaan *</label>
+        <select name="perusahaan" id="mp-perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}" ${(existing && existing.perusahaan === c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Jabatan *</label><input name="jabatan" id="mp-jabatan" class="form-control form-control-sm" value="${esc(existing ? existing.jabatan : '')}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" id="mp-dept" class="form-control form-control-sm" value="${esc(existing ? existing.departemen : '')}"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Subcontractor</label><input name="subcontractor" class="form-control form-control-sm" value="${esc(existing ? existing.subcontractor : '-')}"></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Type Card / Area Akses *</label>
+        <select name="type_card" class="form-select form-select-sm" required>${['Full Access', 'Mining Area', 'Hauling Road', 'Office & Workshop', 'Visitor'].map(o => `<option ${(existing && existing.type_card === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Masa Berlaku (Mengikuti MCU) *</label><input type="date" name="expired_date" id="mp-exp" class="form-control form-control-sm bg-light" value="${esc(existing ? existing.expired_date : '')}" required></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Lampiran Pendukung (KTP / SPDK / Permohonan)</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="file_url" id="inp-mp-file" value="${esc(existing ? existing.file_url : '')}" placeholder="URL lampiran atau unggah file...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-mp-file')">
+        </div></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Catatan</label><textarea name="catatan" class="form-control form-control-sm" rows="2">${esc(existing ? existing.catatan : '')}</textarea></div>
+      ${!isRole('Kontraktor') ? `<div class="col-md-6"><label class="form-label small fw-semibold">Status Approval</label><select name="status" class="form-select form-select-sm">${['Open', 'Approve', 'Reject'].map(o => `<option ${(existing && existing.status === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
+    </div>`;
+
+  if (!existing && eligible.length === 1) {
+    document.getElementById('mp-eligible-select').value = '0';
+    onSelectEligibleForPermit('0');
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+}
+
+function onSelectEligibleForPermit(idxStr) {
+  if (idxStr === '' || idxStr === null || idxStr === undefined) return;
+  const e = (APP.eligiblePermitCache || [])[Number(idxStr)];
+  if (!e) return;
+  const setV = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+  setV('mp-cert', e.no_sertifikat_mcu);
+  setV('mp-induksi', e.no_induksi);
+  setV('mp-nama', e.nama);
+  setV('mp-nik', e.nik);
+  setV('mp-noid', e.noid);
+  setV('mp-jabatan', e.jabatan);
+  setV('mp-dept', e.departemen);
+  setV('mp-perusahaan', e.perusahaan);
+  setV('mp-exp', e.tanggal_expired);
+}
+
+function handleDrivePhotoUpload(fileInput, targetInputId, previewElId) {
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    Swal.fire({ icon: 'warning', title: 'Ukuran Foto Terlalu Besar', text: 'Maksimal 5 MB (JPG/PNG).' });
+    fileInput.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = async function () {
+    const dataUrl = String(reader.result || '');
+    const base64 = dataUrl.split(',')[1];
+    showLoader('Mengunggah pas foto ke Google Drive...');
+    try {
+      const res = await gasCall('apiUploadPhoto', APP.token, file.name, file.type, base64);
+      hideLoader();
+      const inp = document.getElementById(targetInputId);
+      if (inp) inp.value = res.url;
+      const prev = document.getElementById(previewElId);
+      if (prev) {
+        prev.outerHTML = `<img src="${esc(dataUrl)}" id="${esc(previewElId)}" class="photo-upload-preview">`;
+      }
+      Swal.fire({ icon: 'success', title: 'Pas Foto Terunggah', text: res.fileName, timer: 1400, showConfirmButton: false });
+    } catch (err) {
+      hideLoader();
+      Swal.fire({ icon: 'error', title: 'Gagal Unggah Foto', text: err.message });
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ============================================================================
+ * 6D. FORM PENGAJUAN SIMPER (WAJIB MINE PERMIT APPROVE + BUKTI TEST TEORI & PRAKTEK)
+ * ============================================================================ */
+APP.approvedPermitsCache = [];
+
+async function openSimperFormModal(editId = null) {
+  showLoader('Memeriksa Mine Permit berstatus Approve...');
+  try {
+    const res = await gasCall('apiGetApprovedMinePermits', APP.token);
+    APP.approvedPermitsCache = res.permits || [];
+    hideLoader();
+  } catch (err) {
+    hideLoader();
+    Swal.fire({ icon: 'error', title: 'Gagal Memuat Mine Permit', text: err.message });
+    return;
+  }
+
+  const permits = APP.approvedPermitsCache;
+  const existing = editId ? APP.moduleDataCache.find(r => r.id === editId) : null;
+
+  if (!permits.length && !existing) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Belum Ada Mine Permit yang Disetujui',
+      html: 'Pengajuan <strong>SIMPER</strong> mewajibkan karyawan sudah memiliki <strong>Mine Permit berstatus Approve</strong> dari Owner/Admin terlebih dahulu.<br><br>Silakan selesaikan pengajuan Mine Permit terlebih dahulu.',
+      confirmButtonText: 'Buka Menu Mine Permit'
+    }).then(r => { if (r.isConfirmed) navigate('permit'); });
+    return;
+  }
+
+  APP.editingRoute = APP.currentRoute || 'simper';
+  APP.editingSheet = 'Simper';
+  APP.editingId = editId;
+  document.getElementById('formModalTitle').textContent = (existing ? 'Edit ' : 'Ajukan ') + 'SIMPER (Wajib Mine Permit Approve + Bukti Test Teori & Praktek)';
+
+  const today = new Date().toISOString().slice(0, 10);
+  const mpOpts = permits.map((p, idx) => {
+    const sel = existing && existing.no_mine_permit === p.no_mine_permit;
+    return `<option value="${idx}" ${sel ? 'selected' : ''}>${esc(p.no_mine_permit)} — ${esc(p.nama)} (${esc(p.perusahaan)}) [Exp: ${esc(p.expired_date)}]</option>`;
+  }).join('');
+
+  const defaultJenis = APP.currentRoute === 'penambahan_simper' ? 'Penambahan' : (APP.currentRoute === 'perpanjangan_simper' ? 'Perpanjangan' : 'Baru');
+
+  document.getElementById('formModalBody').innerHTML = `
+    <div class="alert alert-primary py-2 small mb-3">
+      <i class="bi bi-card-checklist me-1"></i><strong>Tahap 4 dari 4 (SIMPER):</strong> Pilih karyawan yang sudah memiliki <strong>Mine Permit (Approve)</strong>, tentukan unit yang diajukan, dan unggah <strong>Bukti Test Teori</strong> serta <strong>Bukti Test Praktek</strong>. Kartu SIMPER dapat langsung dicetak setelah disetujui Owner/Admin.
+    </div>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label small fw-bold text-primary">1. Pilih Karyawan (Mine Permit Berstatus Approve) *</label>
+        <select id="smp-mp-select" class="form-select form-select-sm border-primary" ${existing ? '' : 'required'} onchange="onSelectMinePermitForSimper(this.value)">
+          <option value="">-- Pilih Nomor Mine Permit (Approve) --</option>
+          ${mpOpts}
+        </select>
+      </div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">No. Mine Permit *</label><input name="no_mine_permit" id="smp-mp-no" class="form-control form-control-sm bg-light font-monospace" value="${esc(existing ? existing.no_mine_permit : '')}" readonly required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Tanggal Pengajuan *</label><input type="date" name="tanggal" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal : today)}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Jenis Pengajuan *</label>
+        <select name="jenis_pengajuan" class="form-select form-select-sm">${['Baru', 'Perpanjangan', 'Penambahan'].map(o => `<option ${(existing ? existing.jenis_pengajuan : defaultJenis) === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+
+      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Karyawan *</label><input name="nama" id="smp-nama" class="form-control form-control-sm" value="${esc(existing ? existing.nama : '')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">NIK</label><input name="nik" id="smp-nik" class="form-control form-control-sm" value="${esc(existing ? existing.nik : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Noid *</label><input name="noid" id="smp-noid" class="form-control form-control-sm" value="${esc(existing ? existing.noid : '')}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Perusahaan *</label>
+        <select name="perusahaan" id="smp-perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}" ${(existing && existing.perusahaan === c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Jabatan</label><input name="jabatan" id="smp-jabatan" class="form-control form-control-sm" value="${esc(existing ? existing.jabatan : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" id="smp-dept" class="form-control form-control-sm" value="${esc(existing ? existing.departemen : '')}"></div>
+
+      <div class="col-md-4"><label class="form-label small fw-semibold">Jenis SIM / SIO *</label>
+        <select name="jenis_sim" class="form-select form-select-sm" required>${['SIM A', 'SIM BI', 'SIM BI Umum', 'SIM BII', 'SIM BII Umum', 'SIO'].map(o => `<option ${(existing && existing.jenis_sim === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Nomor SIMPOL / SIO</label><input name="simpol" class="form-control form-control-sm" value="${esc(existing ? existing.simpol : '')}" placeholder="Nomor SIM kepolisian / SIO"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Expired SIMPER *</label><input type="date" name="expired_date" id="smp-exp" class="form-control form-control-sm" value="${esc(existing ? existing.expired_date : '')}" required></div>
+
+      <div class="col-md-6"><label class="form-label small fw-semibold">Unit &amp; Type Unit yang Diajukan *</label><input name="unit_authority" class="form-control form-control-sm" value="${esc(existing ? existing.unit_authority : '')}" placeholder="Contoh: Light Vehicle 4x4 / Dump Truck / Excavator PC200" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Nilai Test Teori / P2H *</label><input type="number" name="nilai_p2h" class="form-control form-control-sm" min="0" max="100" value="${esc(existing ? existing.nilai_p2h : '85')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Nilai Test Praktek *</label><input type="number" name="nilai_praktek" class="form-control form-control-sm" min="0" max="100" value="${esc(existing ? existing.nilai_praktek : '85')}" required></div>
+
+      <div class="col-12">
+        <label class="form-label small fw-bold text-primary">2. Upload Bukti Test Teori (PDF / Foto ke Google Drive) *</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="bukti_teori_url" id="inp-smp-teori" value="${esc(existing ? existing.bukti_teori_url : '')}" required placeholder="Unggah hasil ujian teori / DDT / P2H...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-smp-teori')">
+        </div>
+      </div>
+      <div class="col-12">
+        <label class="form-label small fw-bold text-success">3. Upload Bukti Test Praktek Unit (PDF / Foto ke Google Drive) *</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="bukti_praktek_url" id="inp-smp-praktek" value="${esc(existing ? existing.bukti_praktek_url : '')}" required placeholder="Unggah lembar penilaian tes praktek unit sesuai unit diajukan...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-smp-praktek')">
+        </div>
+      </div>
+      <input type="hidden" name="foto_url" id="smp-foto" value="${esc(existing ? existing.foto_url : '')}">
+      <div class="col-12"><label class="form-label small fw-semibold">Catatan / Remarks</label><textarea name="remarks" class="form-control form-control-sm" rows="2">${esc(existing ? existing.remarks : '')}</textarea></div>
+      ${!isRole('Kontraktor') ? `<div class="col-md-6"><label class="form-label small fw-semibold">Status Approval</label><select name="status" class="form-select form-select-sm">${['Open', 'Approve', 'Reject'].map(o => `<option ${(existing && existing.status === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
+    </div>`;
+
+  if (!existing && permits.length === 1) {
+    document.getElementById('smp-mp-select').value = '0';
+    onSelectMinePermitForSimper('0');
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+}
+
+function onSelectMinePermitForSimper(idxStr) {
+  if (idxStr === '' || idxStr === null || idxStr === undefined) return;
+  const p = (APP.approvedPermitsCache || [])[Number(idxStr)];
+  if (!p) return;
+  const setV = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+  setV('smp-mp-no', p.no_mine_permit);
+  setV('smp-nama', p.nama);
+  setV('smp-nik', p.nik);
+  setV('smp-noid', p.noid);
+  setV('smp-jabatan', p.jabatan);
+  setV('smp-dept', p.departemen);
+  setV('smp-perusahaan', p.perusahaan);
+  setV('smp-exp', p.expired_date);
+  setV('smp-foto', p.foto_url || '');
+}
+
+/* ============================================================================
+ * 6E. MANAJEMEN AKUN (KHUSUS ROLE ADMIN: RILIS SEMUA ROLE, NONAKTIFKAN, HAPUS)
+ * ============================================================================ */
+async function renderAccountsPage() {
+  document.getElementById('page-title').textContent = 'Manajemen Akun Pengguna (Semua Role)';
+  document.getElementById('page-breadcrumb').textContent = 'Menu Khusus Admin / Rilis & Kelola Akun';
+  document.getElementById('page-actions').innerHTML = `
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="navigate('perusahaan')"><i class="bi bi-building me-1"></i>Kelola Perusahaan</button>
+      <button class="btn btn-primary btn-sm rounded-pill px-3" onclick="openFormModal('accounts')"><i class="bi bi-person-plus-fill me-1"></i>Rilis Akun Baru</button>
+    </div>`;
+
+  showLoader('Memuat daftar akun pengguna...');
+  try {
+    const res = await gasCall('apiGetModuleData', APP.token, 'Users', null);
+    APP.moduleDataCache = res.rows || [];
+    if (res.companies && res.companies.length) APP.companiesCache = res.companies;
+    hideLoader();
+    drawAccountsTable();
+  } catch (err) {
+    hideLoader();
+    document.getElementById('view-container').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+  }
+}
+
+function drawAccountsTable() {
+  const rows = APP.moduleDataCache || [];
+  const f = APP.activeFilters;
+  const isInactive = (r) => ['tidak aktif', 'nonaktif', 'belum aktivasi'].includes(String(r.status || '').toLowerCase());
+
+  const cAdmin = rows.filter(r => r.role === 'Admin').length;
+  const cOwner = rows.filter(r => r.role === 'Owner').length;
+  const cDokter = rows.filter(r => r.role === 'Dokter').length;
+  const cKont = rows.filter(r => r.role === 'Kontraktor').length;
+  const cInact = rows.filter(isInactive).length;
+
+  const filtered = rows.filter(r => {
+    if (f.role && String(r.role || '') !== f.role) return false;
+    if (f.status === 'aktif' && isInactive(r)) return false;
+    if (f.status === 'nonaktif' && !isInactive(r)) return false;
+    if (f.q) {
+      const q = f.q.toLowerCase();
+      return Object.values(r).some(v => String(v || '').toLowerCase().includes(q));
+    }
+    return true;
+  });
+
+  const trs = filtered.map((r, idx) => {
+    const self = APP.user && String(r.id) === String(APP.user.id);
+    const inactive = isInactive(r);
+    const toggleBtn = self ? '' : (inactive
+      ? `<button class="btn btn-sm btn-outline-success py-0 px-2" onclick="handleToggleAccountStatus('${esc(r.id)}','Aktif')" title="Aktifkan Akun"><i class="bi bi-check-circle me-1"></i>Aktifkan</button>`
+      : `<button class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="handleToggleAccountStatus('${esc(r.id)}','Tidak aktif')" title="Nonaktifkan Akun"><i class="bi bi-pause-circle me-1"></i>Nonaktifkan</button>`);
+    const deleteBtn = self ? '<span class="badge bg-light text-muted border">Akun Anda</span>' : `<button class="btn btn-sm ${inactive ? 'btn-danger' : 'btn-outline-danger'} py-0 px-2" onclick="handleDeleteRecord('accounts','${esc(r.id)}')" title="Hapus Akun Permanen"><i class="bi bi-trash"></i>${inactive ? ' Hapus' : ''}</button>`;
+
+    return `<tr class="${inactive ? 'table-light text-muted' : ''}">
+      <td>${idx + 1}</td>
+      <td><div class="fw-semibold">${esc(r.nama)}</div><div class="small text-muted">${esc(r.jabatan || '-')}</div></td>
+      <td class="small font-monospace">${esc(r.email)}</td>
+      <td class="small">${esc(r.perusahaan || '-')}</td>
+      <td><span class="badge rounded-pill role-pill-${esc(r.role)} px-2">${esc(r.role)}</span></td>
+      <td>${statusBadge(r.status || 'Aktif')}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-sm btn-outline-warning py-0 px-2" onclick="openFormModal('accounts','${esc(r.id)}')" title="Edit Akun"><i class="bi bi-pencil"></i></button>
+        ${toggleBtn}
+        ${deleteBtn}
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" class="text-center text-muted py-4">Tidak ada akun sesuai filter.</td></tr>';
+
+  document.getElementById('view-container').innerHTML = `
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md"><div class="card mb-0"><div class="card-body py-2 px-3"><div class="small text-muted">Role Admin</div><div class="fs-4 fw-bold text-primary">${cAdmin}</div></div></div></div>
+      <div class="col-6 col-md"><div class="card mb-0"><div class="card-body py-2 px-3"><div class="small text-muted">Role Owner</div><div class="fs-4 fw-bold text-info">${cOwner}</div></div></div></div>
+      <div class="col-6 col-md"><div class="card mb-0"><div class="card-body py-2 px-3"><div class="small text-muted">Role Dokter</div><div class="fs-4 fw-bold text-success">${cDokter}</div></div></div></div>
+      <div class="col-6 col-md"><div class="card mb-0"><div class="card-body py-2 px-3"><div class="small text-muted">Role Kontraktor</div><div class="fs-4 fw-bold text-warning">${cKont}</div></div></div></div>
+      <div class="col-12 col-md"><div class="card mb-0 border border-danger-subtle"><div class="card-body py-2 px-3"><div class="small text-danger">Akun Tidak Aktif</div><div class="fs-4 fw-bold text-danger">${cInact}</div></div></div></div>
+    </div>
+
+    <div class="alert alert-light border small py-2 mb-3">
+      <i class="bi bi-info-circle text-primary me-1"></i>Admin dapat <strong>merilis akun baru untuk semua role</strong> (Admin, Owner, Dokter, Kontraktor), menonaktifkan akun, serta <strong>menghapus akun Owner, Dokter, atau Kontraktor yang tidak aktif</strong>. Untuk menghapus perusahaan kontraktor, buka menu <a href="javascript:void(0)" class="fw-bold" onclick="navigate('perusahaan')">Master Data &rarr; Perusahaan</a>.
+    </div>
+
+    <div class="card"><div class="card-body">
+      <div class="row g-2 align-items-center mb-3">
+        <div class="col-md-4"><input class="form-control form-control-sm" placeholder="Cari nama, email, perusahaan..." value="${esc(f.q)}" oninput="APP.activeFilters.q=this.value;drawAccountsTable()"></div>
+        <div class="col-md-3"><select class="form-select form-select-sm" onchange="APP.activeFilters.role=this.value;drawAccountsTable()">
+          <option value="">Semua Role</option>
+          ${['Admin', 'Owner', 'Dokter', 'Kontraktor'].map(r => `<option value="${r}" ${f.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+        </select></div>
+        <div class="col-md-3"><select class="form-select form-select-sm" onchange="APP.activeFilters.status=this.value;drawAccountsTable()">
+          <option value="">Semua Status</option>
+          <option value="aktif" ${f.status === 'aktif' ? 'selected' : ''}>Aktif</option>
+          <option value="nonaktif" ${f.status === 'nonaktif' ? 'selected' : ''}>Tidak Aktif (Siap Hapus)</option>
+        </select></div>
+        <div class="col-md-2 text-end small text-muted"><strong>${filtered.length}</strong> akun</div>
+      </div>
+      <div class="table-responsive"><table class="table table-hover table-dbest mb-0">
+        <thead><tr><th>No</th><th>Nama &amp; Jabatan</th><th>Email Login</th><th>Perusahaan</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody>${trs}</tbody>
+      </table></div>
+    </div></div>`;
+}
+
+async function handleToggleAccountStatus(id, newStatus) {
+  showLoader('Mengubah status akun...');
+  try {
+    await gasCall('apiToggleUserStatus', APP.token, id, newStatus);
+    hideLoader();
+    Swal.fire({ icon: 'success', title: 'Status Akun Diperbarui', text: 'Status akun sekarang: ' + newStatus, timer: 1400, showConfirmButton: false });
+    renderAccountsPage();
+  } catch (err) {
+    hideLoader();
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
 }
 
 /* ============================================================================
@@ -2327,6 +2750,11 @@ function drawGenericModuleView(route, cfg) {
       if (c.type === 'expiry') return `<td><div>${esc(v || '-')}</div>${zoneBadge(r._zone, r._sisaLabel)}</td>`;
       if (c.type === 'risk') return `<td>${riskBadge(v)}</td>`;
       if (c.type === 'aspect') return `<td>${aspectBadge(v)}</td>`;
+      if (c.type === 'link') {
+        return (v && String(v).startsWith('http'))
+          ? `<td><a href="${esc(v)}" target="_blank" class="badge bg-info-subtle text-primary text-decoration-none"><i class="bi bi-paperclip me-1"></i>Lihat</a></td>`
+          : '<td><span class="small text-muted">-</span></td>';
+      }
       return `<td>${esc(v || '-')}</td>`;
     }).join('');
 
@@ -2334,11 +2762,13 @@ function drawGenericModuleView(route, cfg) {
     const allowEdit = !isRole('Dokter') && cfg.fields && cfg.fields.length && !(isRole('Kontraktor') && isApproved);
     const allowDelete = !isRole('Dokter') && !(isRole('Kontraktor') && isApproved);
     const showDoctorBtn = cfg.hasDoctorAction && isRole('Dokter', 'Admin');
+    const showPrintRowBtn = cfg.printableType && String(r.status || '').toLowerCase() === 'approve';
 
     return `<tr>
       <td>${idx + 1}</td>${tds}
       <td class="text-nowrap">
         <button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="openDetailModal('${route}','${esc(r.id)}')" title="Detail"><i class="bi bi-eye"></i></button>
+        ${showPrintRowBtn ? `<button class="btn btn-sm btn-dark py-0 px-2" onclick="showPrintableCard('${esc(cfg.printableType)}','${esc(r.id)}')" title="Cetak Kartu"><i class="bi bi-printer"></i></button>` : ''}
         ${showDoctorBtn ? `<button class="btn btn-sm btn-success py-0 px-2" onclick="openDoctorVerifyModal('${esc(r.id)}')" title="Verifikasi Medis Dokter"><i class="bi bi-heart-pulse"></i></button>` : ''}
         ${allowEdit ? `<button class="btn btn-sm btn-outline-warning py-0 px-2" onclick="openFormModal('${route}','${esc(r.id)}')" title="Edit"><i class="bi bi-pencil"></i></button>` : ''}
         ${allowDelete ? `<button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="handleDeleteRecord('${route}','${esc(r.id)}')" title="Hapus"><i class="bi bi-trash"></i></button>` : ''}
@@ -2376,8 +2806,14 @@ function setModuleFilter(key, val) {
  * 10. FORM MODAL, DRIVE UPLOAD, DETAIL + OWNER APPROVAL & PRINT CARD
  * ============================================================================ */
 function openFormModal(route, editId = null) {
-  if (route === 'permit' || route === 'perpanjangan_permit') {
+  if (route === 'induksi' || route === 'out_induksi') {
+    return openInduksiFormModal(editId, '');
+  }
+  if (route === 'permit' || route === 'perpanjangan_permit' || route === 'out_permit') {
     return openMinePermitFormModal(editId, '');
+  }
+  if (route === 'simper' || route === 'penambahan_simper' || route === 'perpanjangan_simper' || route === 'out_simper') {
+    return openSimperFormModal(editId);
   }
   const cfg = resolveConfig(route);
   if (!cfg || !cfg.fields) return;
@@ -2492,7 +2928,9 @@ function openDetailModal(route, id) {
   const skipKeys = ['_zone', '_daysLeft', '_sisaLabel'];
   const rowsHtml = Object.keys(rec).filter(k => !skipKeys.includes(k)).map(k => {
     let val = rec[k] || '-';
-    if ((k.includes('url') || k.includes('link_')) && String(val).startsWith('http')) {
+    if (k === 'foto_url' && String(val).startsWith('http')) {
+      val = `<img src="${esc(val)}" class="id-card-photo me-2" alt="Pas Foto"> <a href="${esc(val)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2">Buka Foto</a>`;
+    } else if ((k.includes('url') || k.includes('link_')) && String(val).startsWith('http')) {
       val = `<a href="${esc(val)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2"><i class="bi bi-paperclip me-1"></i>Buka Dokumen</a>`;
     } else if (['status', 'status_medis', 'hasil', 'pemenuhan'].includes(k)) {
       val = statusBadge(val);
@@ -2516,8 +2954,8 @@ function openDetailModal(route, id) {
   if (cfg && cfg.hasDoctorAction && isRole('Dokter', 'Admin')) {
     footerBtns.push(`<button class="btn btn-success btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();openDoctorVerifyModal('${esc(rec.id)}')"><i class="bi bi-heart-pulse me-1"></i>Verifikasi Medis Dokter</button>`);
   }
-  // Cetak Kartu (Owner & Admin, atau jika sudah Approve)
-  if (cfg && cfg.printableType && (isRole('Owner', 'Admin') || String(rec.status).toLowerCase() === 'approve')) {
+  // Cetak Kartu HANYA apabila sudah berstatus Approve
+  if (cfg && cfg.printableType && String(rec.status || '').toLowerCase() === 'approve') {
     footerBtns.push(`<button class="btn btn-dark btn-sm rounded-pill px-3" onclick="showPrintableCard('${esc(cfg.printableType)}','${esc(rec.id)}')"><i class="bi bi-printer me-1"></i>Cetak Kartu</button>`);
   }
 
@@ -2545,34 +2983,67 @@ async function handleQuickStatus(sheet, id, newStatus) {
 function showPrintableCard(cardType, id) {
   const rec = APP.moduleDataCache.find(r => r.id === id);
   if (!rec) return;
+  if (String(rec.status || '').toLowerCase() !== 'approve') {
+    Swal.fire({ icon: 'warning', title: 'Belum Dapat Dicetak', text: 'Kartu hanya dapat dicetak setelah status pengajuan berstatus Approve.' });
+    return;
+  }
   const s = APP.settings;
+  const initials = esc((rec.nama || rec.unit || 'ID').substring(0, 2).toUpperCase());
+  const avatarFallback = `<div class="avatar-circle mx-auto mb-2" style="width:76px;height:76px;font-size:24px;">${initials}</div>`;
+  const photoHtml = (rec.foto_url && String(rec.foto_url).startsWith('http'))
+    ? `<img src="${esc(rec.foto_url)}" class="id-card-photo mb-2" alt="Pas Foto" onerror="this.outerHTML='<div class=\\'avatar-circle mx-auto mb-2\\' style=\\'width:76px;height:76px;font-size:24px;\\'>${initials}</div>'">`
+    : avatarFallback;
+
+  const isSimper = String(cardType).toUpperCase().includes('SIMPER');
+  const isPermit = String(cardType).toUpperCase().includes('PERMIT');
+
+  let extraRows = '';
+  if (isPermit) {
+    extraRows = `
+      <tr><td class="text-muted">NIK / Gol. Darah</td><td class="fw-semibold">${esc(rec.nik || '-')} / <strong>${esc(rec.gol_darah || '-')}</strong></td></tr>
+      <tr><td class="text-muted">Sertifikat MCU</td><td class="fw-semibold font-monospace">${esc(rec.no_sertifikat_mcu || '-')}</td></tr>
+      <tr><td class="text-muted">No. Induksi</td><td class="fw-semibold font-monospace">${esc(rec.no_induksi || '-')}</td></tr>
+      <tr><td class="text-muted">Area Akses</td><td class="fw-semibold">${esc(rec.type_card || '-')}</td></tr>`;
+  } else if (isSimper) {
+    extraRows = `
+      <tr><td class="text-muted">No. Mine Permit</td><td class="fw-semibold font-monospace">${esc(rec.no_mine_permit || '-')}</td></tr>
+      <tr><td class="text-muted">Jenis SIM / SIMPOL</td><td class="fw-semibold">${esc(rec.jenis_sim || '-')} ${rec.simpol ? '(' + esc(rec.simpol) + ')' : ''}</td></tr>
+      <tr><td class="text-muted">Unit Authority</td><td class="fw-bold text-primary">${esc(rec.unit_authority || '-')}</td></tr>
+      <tr><td class="text-muted">Nilai Teori / Praktek</td><td class="fw-semibold">${esc(rec.nilai_p2h || '-')} / ${esc(rec.nilai_praktek || '-')}</td></tr>`;
+  } else {
+    extraRows = `<tr><td class="text-muted">Akses / Unit</td><td class="fw-semibold">${esc(rec.type_card || rec.unit_authority || rec.sertifikasi || rec.unit || '-')}</td></tr>`;
+  }
+
+  document.getElementById('detailModalTitle').textContent = 'Cetak ' + cardType + ' — ' + (rec.no_registrasi || rec.id);
   document.getElementById('detailModalBody').innerHTML = `
     <div id="print-card-area" class="py-2">
-      <div class="id-card-preview">
+      <div class="id-card-preview" style="width:360px;">
         <div class="id-card-head">
-          <div class="fw-bold small opacity-75">${esc(s.company_name)}</div>
+          <div class="fw-bold small opacity-75">${esc(s.company_name || s.app_name || 'OHSE Portal')}</div>
           <div class="fs-5 fw-bold">${esc(cardType)}</div>
-          <div class="badge bg-warning text-dark mt-1">${esc(rec.no_registrasi || rec.id)}</div>
+          <div class="badge bg-warning text-dark mt-1 font-monospace">${esc(rec.no_registrasi || rec.id)}</div>
         </div>
         <div class="id-card-body">
           <div class="text-center mb-3">
-            <div class="avatar-circle mx-auto mb-2" style="width:56px;height:56px;font-size:20px;">${esc((rec.nama || rec.unit || 'ID').substring(0, 2).toUpperCase())}</div>
+            ${photoHtml}
             <div class="fw-bold fs-6 text-primary">${esc(rec.nama || rec.unit || '-')}</div>
-            <div class="small text-muted">${esc(rec.jabatan || rec.type_merk || rec.klasifikasi || '')}</div>
+            <div class="small text-muted">${esc(rec.jabatan || rec.type_merk || rec.klasifikasi || '')} ${rec.departemen ? '· ' + esc(rec.departemen) : ''}</div>
           </div>
           <table class="table table-sm table-borderless small mb-2">
-            <tr><td class="text-muted">Noid / Kode</td><td class="fw-semibold">${esc(rec.noid || rec.no_registrasi || '-')}</td></tr>
+            <tr><td class="text-muted" style="width:42%;">Noid / Kode</td><td class="fw-semibold">${esc(rec.noid || rec.no_registrasi || '-')}</td></tr>
             <tr><td class="text-muted">Perusahaan</td><td class="fw-semibold">${esc(rec.perusahaan || '-')}</td></tr>
-            <tr><td class="text-muted">Akses / Unit</td><td class="fw-semibold">${esc(rec.type_card || rec.unit_authority || rec.sertifikasi || rec.unit || '-')}</td></tr>
+            ${extraRows}
             <tr><td class="text-muted">Berlaku s/d</td><td class="fw-bold text-danger">${esc(rec.expired_date || '-')}</td></tr>
+            ${rec.approved_by ? `<tr><td class="text-muted">Disetujui Oleh</td><td class="fw-semibold text-success">${esc(rec.approved_by)}</td></tr>` : ''}
           </table>
-          <div class="text-center border-top pt-2 small text-muted">${esc(s.app_name)} Verified &middot; Status: <strong>${esc(rec.status || '-')}</strong></div>
+          <div class="text-center border-top pt-2 small text-muted">${esc(s.app_name || 'OHSE Portal')} Verified &middot; <strong class="text-success">APPROVED</strong></div>
         </div>
       </div>
     </div>`;
   document.getElementById('detailModalFooter').innerHTML = `
-    <button class="btn btn-primary btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print Sekarang</button>
+    <button class="btn btn-primary btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print / Unduh PDF</button>
     <button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
 }
 
 async function handleSyncPermitMcu() {
