@@ -1,4 +1,4 @@
-/** OHSE Portal — ALL-IN-ONE Google Apps Script Backend (V3.2 Fast White-Label) */
+/** OHSE Portal — ALL-IN-ONE Google Apps Script Backend (V3.3 Full MCU Workflow) */
 
 /**
  * ============================================================================
@@ -15,7 +15,7 @@ const DB_CONFIG = {
   PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
   PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
   PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
-  CURRENT_SCHEMA_VER: '3.2'
+  CURRENT_SCHEMA_VER: '3.3'
 };
 
 var _CACHED_SS_ = null;
@@ -79,7 +79,11 @@ const DB_SCHEMAS = {
     'id', 'no_registrasi', 'tanggal_mcu', 'title', 'perusahaan',
     'jumlah_manpower', 'tanggal_expired', 'hasil', 'status_medis',
     'dokter_pemeriksa', 'catatan_dokter', 'verified_at',
-    'status', 'catatan', 'file_url', 'creator', 'created_at'
+    'status', 'catatan', 'file_url', 'creator', 'created_at',
+    'nama_karyawan', 'nik', 'noid', 'jabatan', 'departemen',
+    'klinik_pemeriksa', 'no_sertifikat', 'no_rujukan',
+    'catatan_follow_up', 'followup_file_url', 'followup_catatan_kontraktor',
+    'followup_count', 'riwayat_json'
   ],
   Manpower: [
     'id', 'no_registrasi', 'nama', 'nik', 'noid', 'perusahaan',
@@ -97,7 +101,8 @@ const DB_SCHEMAS = {
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
     'jabatan', 'departemen', 'perusahaan', 'subcontractor',
     'type_card', 'gol_darah', 'phone', 'expired_date', 'status',
-    'catatan', 'file_url', 'creator', 'created_at'
+    'catatan', 'file_url', 'creator', 'created_at',
+    'no_sertifikat_mcu', 'mcu_id'
   ],
   Simper: [
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
@@ -579,41 +584,78 @@ function seedInitialData_(ss, clearExisting) {
     { id: 'UNT-07', tipe_master: 'Unit Commissioning', nama_unit: 'Excavator Hydraulic', kode: 'COMM-EX', keterangan: 'Wajib SPIP' }
   ]);
 
-  // 4. MCU (dengan alur Verifikasi Dokter -> Approval Owner)
+  // 4. MCU (Alur Lengkap: Pengajuan -> Dokter [FIT/Follow Up] -> Sertifikat / Rujukan -> Mine Permit)
   seedBulk('MCU', [
     {
-      id: 'MCU-001', no_registrasi: 'MCU/CAM/2026/001', tanggal_mcu: dateOffsetStr_(-20),
-      title: 'MCU Tahunan Batch 1 - Pit Utara', perusahaan: 'PT Cemerlang Asa Mandiri',
-      jumlah_manpower: '18', tanggal_expired: dateOffsetStr_(180), hasil: 'Fit to Work',
-      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      id: 'MCU-001', no_registrasi: 'MCU/2026/12/0001', tanggal_mcu: dateOffsetStr_(-20),
+      title: 'MCU Berkala Tahunan', perusahaan: 'PT Cemerlang Asa Mandiri',
+      jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(345), hasil: 'Fit to Work',
+      status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
       catatan_dokter: 'Hasil lab, EKG, & audiometri normal. Layak kerja penuh.',
-      verified_at: dateOffsetStr_(-19), status: 'Approve',
-      catatan: 'Disetujui OHSE Owner', creator: 'OHSE CAM (Owner)'
+      verified_at: dateOffsetStr_(-19), status: 'Sertifikat Terbit (FIT)',
+      catatan: 'Pengajuan MCU berkala', creator: 'Admin Sistem OHSE',
+      nama_karyawan: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'CAM-0101',
+      jabatan: 'Safety Inspector', departemen: 'OHSE', klinik_pemeriksa: 'RS Siloam Balikpapan',
+      no_sertifikat: 'CERT-MCU/2026/12/0001', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-20), aktor: 'Admin Sistem OHSE', role: 'Admin', aksi: 'PENGAJUAN', catatan: 'Pengajuan hasil MCU awal' },
+        { waktu: dateOffsetStr_(-19), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FIT', nomor: 'CERT-MCU/2026/12/0001', catatan: 'Layak kerja penuh (Fit to Work).' }
+      ])
     },
     {
-      id: 'MCU-002', no_registrasi: 'MCU/MTS/2026/014', tanggal_mcu: dateOffsetStr_(-3),
-      title: 'MCU Operator DT & Excavator Shift 1', perusahaan: 'PT Mitra Tambang Sejahtera',
-      jumlah_manpower: '12', tanggal_expired: dateOffsetStr_(365), hasil: 'Menunggu Pemeriksaan',
+      id: 'MCU-002', no_registrasi: 'MCU/2026/12/0002', tanggal_mcu: dateOffsetStr_(-4),
+      title: 'MCU Berkala Operator', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(360), hasil: 'Fit to Work',
+      status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: 'Kondisi kesehatan baik, sertifikat MCU diterbitkan.',
+      verified_at: dateOffsetStr_(-3), status: 'Sertifikat Terbit (FIT)',
+      catatan: 'Siap digunakan untuk pengajuan Mine Permit', creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MTS-0214',
+      jabatan: 'Operator Excavator', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
+      no_sertifikat: 'CERT-MCU/2026/12/0002', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-4), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU Operator Excavator' },
+        { waktu: dateOffsetStr_(-3), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FIT', nomor: 'CERT-MCU/2026/12/0002', catatan: 'Fit to Work.' }
+      ])
+    },
+    {
+      id: 'MCU-003', no_registrasi: 'MCU/2026/12/0003', tanggal_mcu: dateOffsetStr_(-3),
+      title: 'MCU Karyawan Baru', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: '', hasil: 'Follow Up',
+      status_medis: 'Follow Up', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: 'Tekanan darah 160/100 mmHg. Wajib konsul penyakit dalam & cek ulang TD.',
+      verified_at: dateOffsetStr_(-2), status: 'Perlu Follow Up',
+      catatan: 'Pengajuan MCU karyawan baru', creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Slamet Riyadi', nik: '6402012203930099', noid: 'MTS-0318',
+      jabatan: 'Helper Produksi', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
+      no_sertifikat: '', no_rujukan: 'RUJ-MCU/2026/12/0001',
+      catatan_follow_up: 'Tekanan darah tinggi (160/100). Lampirkan surat keterangan dokter spesialis penyakit dalam & hasil kontrol tekanan darah terbaru.',
+      followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-3), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal' },
+        { waktu: dateOffsetStr_(-2), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FOLLOW_UP', nomor: 'RUJ-MCU/2026/12/0001', catatan: 'Tekanan darah tinggi, wajib follow up spesialis.' }
+      ])
+    },
+    {
+      id: 'MCU-004', no_registrasi: 'MCU/2026/12/0004', tanggal_mcu: dateOffsetStr_(-1),
+      title: 'MCU Pra-Kerja Driver DT', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '1', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
       status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
-      status: 'Menunggu Dokter', catatan: 'Diajukan kontraktor MTS untuk verifikasi dokter',
-      creator: 'Admin HSE Mitra Tambang'
-    },
-    {
-      id: 'MCU-003', no_registrasi: 'MCU/MTS/2026/018', tanggal_mcu: dateOffsetStr_(-2),
-      title: 'MCU Perpanjangan Mekanik Workshop', perusahaan: 'PT Mitra Tambang Sejahtera',
-      jumlah_manpower: '6', tanggal_expired: dateOffsetStr_(350), hasil: 'Fit with Note',
-      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
-      catatan_dokter: '1 karyawan disarankan kontrol tekanan darah 3 bulan lagi.',
-      verified_at: dateOffsetStr_(-1), status: 'Menunggu Approval Owner',
-      catatan: 'Sudah diverifikasi dokter, menunggu approval Owner', creator: 'Admin HSE Mitra Tambang'
-    },
-    {
-      id: 'MCU-004', no_registrasi: 'MCU/KHM/2026/009', tanggal_mcu: dateOffsetStr_(-1),
-      title: 'MCU Karyawan Baru Hauling', perusahaan: 'PT Kalimantan Hauling Mandiri',
-      jumlah_manpower: '5', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
-      status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
-      status: 'Menunggu Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
-      creator: 'Rudi Hartono'
+      status: 'Menunggu Verifikasi Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
+      creator: 'Admin HSE Mitra Tambang',
+      nama_karyawan: 'Bambang Susilo', nik: '6402011109920045', noid: 'MTS-0412',
+      jabatan: 'Driver DT', departemen: 'Hauling', klinik_pemeriksa: 'Prodia Samarinda',
+      no_sertifikat: '', no_rujukan: '',
+      catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
+      followup_count: '0',
+      riwayat_json: JSON.stringify([
+        { waktu: dateOffsetStr_(-1), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal untuk diverifikasi dokter' }
+      ])
     }
   ]);
 
@@ -633,11 +675,10 @@ function seedInitialData_(ss, clearExisting) {
     { id: 'IND-003', no_registrasi: 'IND/NGS/2026/022', tanggal: dateOffsetStr_(-1), title: 'Induksi Visitor & Survei Geoteknik', perusahaan: 'PT Nusantara Geoteknik Solusi', form_pengajuan: 'Induksi Visitor', jumlah_peserta: '3', status: 'Open', catatan: 'Jadwal lapangan besok', creator: 'OHSE CAM (Owner)' }
   ]);
 
-  // 7. Mine Permit
+  // 7. Mine Permit (Terhubung dengan Sertifikat MCU FIT)
   seedBulk('MinePermit', [
-    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-60), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(150), status: 'Approve', catatan: 'Sinkron dari MCU', creator: 'OHSE CAM (Owner)' },
-    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-90), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(18), status: 'Approve', catatan: 'Segera perpanjang', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'MPM-003', no_registrasi: 'MP/MTS/2026/025', tanggal: dateOffsetStr_(-2), noid: 'MTS-0318', nama: 'Slamet Riyadi', nik: '6402012203930099', jabatan: 'Helper Produksi', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'B', phone: '0812-5555-0199', expired_date: dateOffsetStr_(340), status: 'Open', catatan: 'Pengajuan Mine Permit baru', creator: 'Admin HSE Mitra Tambang' }
+    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-18), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(345), status: 'Approve', catatan: 'Terbit berdasarkan Sertifikat MCU FIT', creator: 'OHSE CAM (Owner)', no_sertifikat_mcu: 'CERT-MCU/2026/12/0001', mcu_id: 'MCU-001' },
+    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-2), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(360), status: 'Open', catatan: 'Pengajuan Mine Permit menggunakan Sertifikat MCU FIT', creator: 'Admin HSE Mitra Tambang', no_sertifikat_mcu: 'CERT-MCU/2026/12/0002', mcu_id: 'MCU-002' }
   ]);
 
   // 8. SIMPER
@@ -1115,6 +1156,12 @@ function doPost(e) {
       case 'doctorVerifyMcu':
         result = apiDoctorVerifyMcu(token, payload.id, payload.data || {});
         break;
+      case 'submitMcuFollowUp':
+        result = apiSubmitMcuFollowUp(token, payload.id, payload.data || {});
+        break;
+      case 'getFitMcuCertificates':
+        result = apiGetFitMcuCertificates(token);
+        break;
       case 'syncPermitFromMcu':
         result = apiSyncPermitFromMcu(token);
         break;
@@ -1301,8 +1348,13 @@ function apiGetDashboard(token) {
   const kuis = dbReadAll('KuisLive');
 
   const pendingDoctorMcu = mcu.filter(function (r) {
-    const sm = String(r.status_medis || r.status || '').toLowerCase();
-    return sm === 'menunggu dokter' || sm === 'open' || sm === '';
+    const st = String(r.status || '').toLowerCase();
+    const sm = String(r.status_medis || '').toLowerCase();
+    return st === 'menunggu verifikasi dokter' || st === 'menunggu verifikasi follow up' || st === 'menunggu dokter' || st === 'open' || sm === 'menunggu dokter' || sm === 'verifikasi follow up';
+  }).length;
+
+  const pendingFollowUpMcu = mcu.filter(function (r) {
+    return String(r.status || '').toLowerCase() === 'perlu follow up';
   }).length;
 
   const pendingOwnerMcu = mcu.filter(function (r) {
@@ -1427,10 +1479,11 @@ function apiGetDashboard(token) {
 
   const mcuMedicalSummary = {
     menungguDokter: pendingDoctorMcu,
+    perluFollowUp: pendingFollowUpMcu,
     fitToWork: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit to work'; }).length,
     fitWithNote: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit with note'; }).length,
-    unfit: mcu.filter(function (m) { return String(m.hasil).toLowerCase().indexOf('unfit') !== -1; }).length,
-    verifiedCount: mcu.filter(function (m) { return String(m.status_medis).toLowerCase() === 'verified medis'; }).length
+    unfit: mcu.filter(function (m) { return String(m.status).toLowerCase() === 'perlu follow up' || String(m.hasil).toLowerCase().indexOf('unfit') !== -1 || String(m.hasil).toLowerCase() === 'follow up'; }).length,
+    verifiedCount: mcu.filter(function (m) { return String(m.status_medis).toLowerCase() === 'fit' || String(m.status).toLowerCase().indexOf('sertifikat terbit') !== -1; }).length
   };
 
   return {
@@ -1549,6 +1602,92 @@ function apiGetModuleData(token, sheetName, filterOpts) {
   };
 }
 
+/**
+ * Generator nomor registrasi / sertifikat / surat rujukan otomatis (anti duplikat via LockService)
+ * Format: PREFIX/YYYY/MM/0001
+ */
+function generateAutoNumber_(prefix, sheetName, colName) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM');
+    const fullPrefix = prefix + '/' + ym + '/';
+    const rows = dbReadAll(sheetName);
+    let maxSeq = 0;
+    rows.forEach(function (r) {
+      const val = String(r[colName] || '');
+      if (val.indexOf(fullPrefix) === 0) {
+        const num = parseInt(val.substring(fullPrefix.length), 10);
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
+      }
+      // Cek juga di riwayat_json agar nomor surat rujukan sebelumnya tidak pernah terpakai ulang
+      if (r.riwayat_json && r.riwayat_json.indexOf(fullPrefix) !== -1) {
+        try {
+          const hist = JSON.parse(r.riwayat_json);
+          hist.forEach(function (h) {
+            const hv = String(h.nomor || '');
+            if (hv.indexOf(fullPrefix) === 0) {
+              const hn = parseInt(hv.substring(fullPrefix.length), 10);
+              if (!isNaN(hn) && hn > maxSeq) maxSeq = hn;
+            }
+          });
+        } catch (e) {}
+      }
+    });
+    const nextStr = String(maxSeq + 1).padStart(4, '0');
+    return fullPrefix + nextStr;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appendMcuHistory_(existingJson, entry) {
+  let arr = [];
+  if (existingJson) {
+    try { arr = JSON.parse(existingJson); if (!Array.isArray(arr)) arr = []; } catch (e) { arr = []; }
+  }
+  arr.push(entry);
+  return JSON.stringify(arr);
+}
+
+/**
+ * Ambil daftar Sertifikat MCU berstatus FIT untuk syarat pengajuan Mine Permit
+ */
+function apiGetFitMcuCertificates(token) {
+  const actor = requireSession_(token);
+  let mcus = dbReadAll('MCU');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    mcus = mcus.filter(function (m) {
+      return String(m.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const certs = mcus.filter(function (m) {
+    const st = String(m.status || '').toLowerCase();
+    const sm = String(m.status_medis || '').toLowerCase();
+    return Boolean(m.no_sertifikat) && (st.indexOf('sertifikat terbit') !== -1 || sm === 'fit');
+  }).map(function (m) {
+    const expInfo = computeExpiryInfo_(m.tanggal_expired);
+    return {
+      mcu_id: m.id,
+      no_sertifikat: m.no_sertifikat,
+      no_registrasi: m.no_registrasi,
+      nama_karyawan: m.nama_karyawan || m.title,
+      nik: m.nik || '',
+      noid: m.noid || '',
+      jabatan: m.jabatan || '',
+      departemen: m.departemen || '',
+      perusahaan: m.perusahaan || '',
+      hasil: m.hasil || 'Fit to Work',
+      tanggal_mcu: m.tanggal_mcu || '',
+      tanggal_expired: m.tanggal_expired || '',
+      expired_zone: expInfo.zone,
+      expired_label: expInfo.label,
+      dokter_pemeriksa: m.dokter_pemeriksa || ''
+    };
+  });
+  return { success: true, certificates: certs };
+}
+
 function apiSaveRecord(token, sheetName, payload) {
   const actor = requireSession_(token);
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
@@ -1557,16 +1696,81 @@ function apiSaveRecord(token, sheetName, payload) {
   if (actor.role === 'Kontraktor' && CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
   if (sheetName === 'Users' && !payload.id) return apiCreateUser(token, payload);
 
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
   const data = Object.assign({}, payload);
   if (DB_SCHEMAS[sheetName].indexOf('creator') !== -1 && !data.creator) data.creator = actor.nama;
 
-  if (actor.role === 'Kontraktor') {
-    if (DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) data.perusahaan = actor.perusahaan;
-    if (sheetName === 'MCU') {
-      data.status = 'Menunggu Dokter';
+  // ATURAN KHUSUS MODUL MCU (Poin 1: Kontraktor & Admin [serta Owner] mengajukan MCU -> selalu masuk verifikasi Dokter)
+  if (sheetName === 'MCU') {
+    if (actor.role === 'Kontraktor') {
+      data.perusahaan = actor.perusahaan;
+    }
+    if (!data.id) {
+      if (!data.no_registrasi || String(data.no_registrasi).trim() === '') {
+        data.no_registrasi = generateAutoNumber_('MCU', 'MCU', 'no_registrasi');
+      }
+      data.status = 'Menunggu Verifikasi Dokter';
       data.status_medis = 'Menunggu Dokter';
-      if (!data.hasil) data.hasil = 'Menunggu Pemeriksaan';
-    } else if (sheetName === 'PTW') data.status = 'Diajukan';
+      data.hasil = 'Menunggu Pemeriksaan';
+      data.no_sertifikat = '';
+      data.no_rujukan = '';
+      data.followup_count = '0';
+      data.riwayat_json = appendMcuHistory_('', {
+        waktu: nowStr,
+        aktor: actor.nama,
+        role: actor.role,
+        aksi: 'PENGAJUAN',
+        nomor: data.no_registrasi,
+        catatan: data.catatan || 'Pengajuan hasil MCU awal'
+      });
+    } else {
+      const oldMcu = dbReadAll('MCU').find(function (r) { return r.id === data.id; });
+      if (!oldMcu) throw new Error('Data MCU tidak ditemukan.');
+      if (actor.role === 'Kontraktor' && String(oldMcu.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+        throw new Error('AKSES DITOLAK: Anda hanya dapat mengubah pengajuan MCU perusahaan Anda.');
+      }
+      if (String(oldMcu.status || '').toLowerCase().indexOf('sertifikat terbit') !== -1) {
+        throw new Error('Pengajuan MCU yang sudah terbit Sertifikat FIT tidak dapat diubah.');
+      }
+      // Pertahankan field medis yang dikelola dokter
+      data.no_sertifikat = oldMcu.no_sertifikat;
+      data.no_rujukan = oldMcu.no_rujukan;
+      data.status_medis = oldMcu.status_medis;
+      data.status = oldMcu.status;
+      data.riwayat_json = oldMcu.riwayat_json;
+    }
+  }
+
+  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib melampirkan Sertifikat MCU berstatus FIT!)
+  if (sheetName === 'MinePermit') {
+    const certNo = String(data.no_sertifikat_mcu || '').trim();
+    if (!certNo) {
+      throw new Error('SYARAT WAJIB: Pengajuan Mine Permit harus memilih Sertifikat MCU berstatus FIT (Sertifikat Terbit) dari Dokter Perusahaan.');
+    }
+    const mcuMatch = dbReadAll('MCU').find(function (m) {
+      return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
+    });
+    if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
+      throw new Error('Sertifikat MCU "' + certNo + '" tidak ditemukan atau belum berstatus FIT dari Dokter Perusahaan.');
+    }
+    if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
+    }
+    const expInfo = computeExpiryInfo_(mcuMatch.tanggal_expired);
+    if (expInfo.zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + '). Harap ajukan MCU baru terlebih dahulu.');
+    }
+    data.mcu_id = mcuMatch.id;
+    data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    if (!data.expired_date && mcuMatch.tanggal_expired) data.expired_date = mcuMatch.tanggal_expired;
+    if (!data.nama && mcuMatch.nama_karyawan) data.nama = mcuMatch.nama_karyawan;
+    if (!data.nik && mcuMatch.nik) data.nik = mcuMatch.nik;
+    if (!data.noid && mcuMatch.noid) data.noid = mcuMatch.noid;
+  }
+
+  if (actor.role === 'Kontraktor' && sheetName !== 'MCU') {
+    if (DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) data.perusahaan = actor.perusahaan;
+    if (sheetName === 'PTW') data.status = 'Diajukan';
     else if (sheetName === 'SPIP') data.status = 'Proses';
     else if (sheetName === 'Hazard') data.status = 'Terbuka';
     else if (DB_SCHEMAS[sheetName].indexOf('status') !== -1) data.status = 'Open';
@@ -1582,9 +1786,6 @@ function apiSaveRecord(token, sheetName, payload) {
         throw new Error('Pengajuan yang sudah disetujui tidak dapat diubah oleh Kontraktor.');
       }
     }
-  } else if (sheetName === 'MCU' && !data.id) {
-    if (!data.status_medis) data.status_medis = 'Menunggu Dokter';
-    if (!data.status) data.status = 'Menunggu Dokter';
   }
 
   if (sheetName === 'SafeBehaviour') {
@@ -1609,29 +1810,143 @@ function apiSaveRecord(token, sheetName, payload) {
     saved = dbInsert(sheetName, data);
     writeAuditLog(actor.email, actor.role, sheetName, 'CREATE', 'Menambah pengajuan/data baru ID ' + saved.id);
   }
+  CacheService.getScriptCache().remove('DBEST_PUBLIC_CFG');
   return { success: true, record: saved };
 }
 
+/**
+ * Verifikasi Medis MCU oleh Dokter Perusahaan (Awal & Verifikasi Ulang Follow Up)
+ * - Keputusan FIT: Terbitkan Nomor Sertifikat MCU otomatis (CERT-MCU/YYYY/MM/XXXX) -> Sertifikat langsung keluar!
+ * - Keputusan FOLLOW_UP: Terbitkan Nomor Surat Rujukan otomatis (RUJ-MCU/YYYY/MM/XXXX) -> Kembali ke Kontraktor dengan catatan follow up!
+ */
 function apiDoctorVerifyMcu(token, id, payload) {
   const actor = requireRoles_(token, ['Dokter', 'Admin']);
   if (!id) throw new Error('ID pengajuan MCU wajib diisi.');
-  if (!payload || !payload.hasil || !payload.status_medis) throw new Error('Hasil medis dan keputusan verifikasi wajib dipilih.');
+  const keputusan = String((payload && payload.keputusan) || '').toUpperCase();
+  if (keputusan !== 'FIT' && keputusan !== 'FOLLOW_UP') {
+    throw new Error('Pilih keputusan dokter: FIT (Terbitkan Sertifikat) atau FOLLOW_UP (Keluarkan Surat Rujukan).');
+  }
+
+  const oldRec = dbReadAll('MCU').find(function (r) { return r.id === id; });
+  if (!oldRec) throw new Error('Data MCU tidak ditemukan.');
 
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
-  const nextWorkflowStatus = payload.status_medis === 'Verified Medis'
-    ? 'Menunggu Approval Owner'
-    : 'Rujukan / Perlu Tindak Lanjut';
+  const isReverify = String(oldRec.status || '').toLowerCase().indexOf('follow up') !== -1;
+  let updates = {};
 
-  const updated = dbUpdate('MCU', id, {
-    hasil: payload.hasil,
-    tanggal_expired: payload.tanggal_expired || '',
-    status_medis: payload.status_medis,
+  if (keputusan === 'FIT') {
+    const certNo = oldRec.no_sertifikat || generateAutoNumber_('CERT-MCU', 'MCU', 'no_sertifikat');
+    const hasilFit = payload.hasil || 'Fit to Work';
+    let expDate = payload.tanggal_expired || oldRec.tanggal_expired || '';
+    if (!expDate) {
+      const baseDate = oldRec.tanggal_mcu ? new Date(oldRec.tanggal_mcu) : new Date();
+      baseDate.setFullYear(baseDate.getFullYear() + 1);
+      expDate = Utilities.formatDate(baseDate, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    }
+    updates = {
+      hasil: hasilFit,
+      tanggal_expired: expDate,
+      status_medis: 'FIT',
+      dokter_pemeriksa: actor.nama,
+      catatan_dokter: payload.catatan_dokter || 'Memenuhi syarat kesehatan kerja.',
+      verified_at: nowStr,
+      no_sertifikat: certNo,
+      status: 'Sertifikat Terbit (FIT)',
+      riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+        waktu: nowStr,
+        aktor: actor.nama,
+        role: actor.role,
+        aksi: isReverify ? 'FOLLOW_UP_DITERIMA_FIT' : 'VERIFIKASI_FIT',
+        nomor: certNo,
+        catatan: (hasilFit + ' — ' + (payload.catatan_dokter || 'Sertifikat MCU diterbitkan.')).trim()
+      })
+    };
+
+    // Sinkronkan juga ke tabel Manpower jika Noid cocok
+    if (oldRec.noid) {
+      const mp = dbReadAll('Manpower').find(function (m) {
+        return String(m.noid || '').trim().toUpperCase() === String(oldRec.noid).trim().toUpperCase();
+      });
+      if (mp) {
+        dbUpdate('Manpower', mp.id, { hasil_mcu: hasilFit, status_mcu: 'Valid', expired_mcu: expDate });
+      }
+    }
+
+    const updated = dbUpdate('MCU', id, updates);
+    writeAuditLog(actor.email, actor.role, 'MCU', 'RELEASE_CERTIFICATE', 'Sertifikat ' + certNo + ' diterbitkan untuk ' + (oldRec.nama_karyawan || oldRec.no_registrasi));
+    CacheService.getScriptCache().remove('DBEST_PUBLIC_CFG');
+    return { success: true, record: updated, generatedNumber: certNo, type: 'CERTIFICATE' };
+  }
+
+  // Keputusan FOLLOW_UP (awal atau tolak follow up -> selalu keluarkan Nomor Surat Rujukan baru!)
+  const catatanFu = String(payload.catatan_follow_up || payload.catatan_dokter || '').trim();
+  if (!catatanFu) {
+    throw new Error('Catatan instruksi Follow Up / Rujukan wajib diisi oleh Dokter.');
+  }
+  const refNo = generateAutoNumber_('RUJ-MCU', 'MCU', 'no_rujukan');
+  updates = {
+    hasil: 'Follow Up',
+    status_medis: 'Follow Up',
     dokter_pemeriksa: actor.nama,
-    catatan_dokter: payload.catatan_dokter || '',
+    catatan_dokter: catatanFu,
+    catatan_follow_up: catatanFu,
     verified_at: nowStr,
-    status: nextWorkflowStatus
+    no_rujukan: refNo,
+    status: 'Perlu Follow Up',
+    riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+      waktu: nowStr,
+      aktor: actor.nama,
+      role: actor.role,
+      aksi: isReverify ? 'FOLLOW_UP_DITOLAK_RUJUKAN_BARU' : 'SURAT_RUJUKAN_FOLLOW_UP',
+      nomor: refNo,
+      catatan: catatanFu
+    })
+  };
+
+  const updated = dbUpdate('MCU', id, updates);
+  writeAuditLog(actor.email, actor.role, 'MCU', 'ISSUE_REFERRAL', 'Surat Rujukan ' + refNo + ' dikeluarkan untuk ' + (oldRec.nama_karyawan || oldRec.no_registrasi));
+  return { success: true, record: updated, generatedNumber: refNo, type: 'REFERRAL' };
+}
+
+/**
+ * Upload Bukti Follow Up MCU oleh Kontraktor / Admin -> dikembalikan ke Dokter untuk verifikasi ulang
+ */
+function apiSubmitMcuFollowUp(token, id, payload) {
+  const actor = requireRoles_(token, ['Kontraktor', 'Admin', 'Owner']);
+  if (!id) throw new Error('ID pengajuan MCU wajib diisi.');
+  const oldRec = dbReadAll('MCU').find(function (r) { return r.id === id; });
+  if (!oldRec) throw new Error('Data MCU tidak ditemukan.');
+  if (actor.role === 'Kontraktor' && String(oldRec.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+    throw new Error('AKSES DITOLAK: Anda hanya dapat mengunggah follow up perusahaan Anda sendiri.');
+  }
+  if (String(oldRec.status || '').toLowerCase() !== 'perlu follow up') {
+    throw new Error('Status MCU saat ini bukan "Perlu Follow Up".');
+  }
+
+  const fileUrl = String((payload && payload.followup_file_url) || '').trim();
+  const note = String((payload && payload.followup_catatan_kontraktor) || '').trim();
+  if (!fileUrl) {
+    throw new Error('Bukti hasil Follow Up (file/URL lampiran) wajib diunggah.');
+  }
+
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  const nextCount = Number(oldRec.followup_count || 0) + 1;
+  const updated = dbUpdate('MCU', id, {
+    followup_file_url: fileUrl,
+    followup_catatan_kontraktor: note,
+    followup_count: String(nextCount),
+    status_medis: 'Verifikasi Follow Up',
+    status: 'Menunggu Verifikasi Follow Up',
+    riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+      waktu: nowStr,
+      aktor: actor.nama,
+      role: actor.role,
+      aksi: 'UPLOAD_BUKTI_FOLLOW_UP_' + nextCount,
+      nomor: oldRec.no_rujukan || '',
+      catatan: (note || 'Bukti follow up diunggah') + ' [Lampiran terlampir]'
+    })
   });
-  writeAuditLog(actor.email, actor.role, 'MCU', 'DOCTOR_VERIFY', 'Verifikasi medis ' + (updated.no_registrasi || id) + ' -> ' + payload.hasil);
+  writeAuditLog(actor.email, actor.role, 'MCU', 'SUBMIT_FOLLOW_UP', 'Upload bukti follow up ke-' + nextCount + ' untuk ' + (oldRec.no_registrasi || id));
   return { success: true, record: updated };
 }
 
