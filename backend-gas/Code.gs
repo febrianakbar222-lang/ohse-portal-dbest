@@ -119,6 +119,12 @@ function doPost(e) {
       case 'doctorVerifyMcu':
         result = apiDoctorVerifyMcu(token, payload.id, payload.data || {});
         break;
+      case 'submitMcuFollowUp':
+        result = apiSubmitMcuFollowUp(token, payload.id, payload.data || {});
+        break;
+      case 'getFitMcuCertificates':
+        result = apiGetFitMcuCertificates(token);
+        break;
       case 'syncPermitFromMcu':
         result = apiSyncPermitFromMcu(token);
         break;
@@ -305,8 +311,13 @@ function apiGetDashboard(token) {
   const kuis = dbReadAll('KuisLive');
 
   const pendingDoctorMcu = mcu.filter(function (r) {
-    const sm = String(r.status_medis || r.status || '').toLowerCase();
-    return sm === 'menunggu dokter' || sm === 'open' || sm === '';
+    const st = String(r.status || '').toLowerCase();
+    const sm = String(r.status_medis || '').toLowerCase();
+    return st === 'menunggu verifikasi dokter' || st === 'menunggu verifikasi follow up' || st === 'menunggu dokter' || st === 'open' || sm === 'menunggu dokter' || sm === 'verifikasi follow up';
+  }).length;
+
+  const pendingFollowUpMcu = mcu.filter(function (r) {
+    return String(r.status || '').toLowerCase() === 'perlu follow up';
   }).length;
 
   const pendingOwnerMcu = mcu.filter(function (r) {
@@ -431,10 +442,11 @@ function apiGetDashboard(token) {
 
   const mcuMedicalSummary = {
     menungguDokter: pendingDoctorMcu,
+    perluFollowUp: pendingFollowUpMcu,
     fitToWork: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit to work'; }).length,
     fitWithNote: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit with note'; }).length,
-    unfit: mcu.filter(function (m) { return String(m.hasil).toLowerCase().indexOf('unfit') !== -1; }).length,
-    verifiedCount: mcu.filter(function (m) { return String(m.status_medis).toLowerCase() === 'verified medis'; }).length
+    unfit: mcu.filter(function (m) { return String(m.status).toLowerCase() === 'perlu follow up' || String(m.hasil).toLowerCase().indexOf('unfit') !== -1 || String(m.hasil).toLowerCase() === 'follow up'; }).length,
+    verifiedCount: mcu.filter(function (m) { return String(m.status_medis).toLowerCase() === 'fit' || String(m.status).toLowerCase().indexOf('sertifikat terbit') !== -1; }).length
   };
 
   return {
@@ -553,6 +565,92 @@ function apiGetModuleData(token, sheetName, filterOpts) {
   };
 }
 
+/**
+ * Generator nomor registrasi / sertifikat / surat rujukan otomatis (anti duplikat via LockService)
+ * Format: PREFIX/YYYY/MM/0001
+ */
+function generateAutoNumber_(prefix, sheetName, colName) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM');
+    const fullPrefix = prefix + '/' + ym + '/';
+    const rows = dbReadAll(sheetName);
+    let maxSeq = 0;
+    rows.forEach(function (r) {
+      const val = String(r[colName] || '');
+      if (val.indexOf(fullPrefix) === 0) {
+        const num = parseInt(val.substring(fullPrefix.length), 10);
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
+      }
+      // Cek juga di riwayat_json agar nomor surat rujukan sebelumnya tidak pernah terpakai ulang
+      if (r.riwayat_json && r.riwayat_json.indexOf(fullPrefix) !== -1) {
+        try {
+          const hist = JSON.parse(r.riwayat_json);
+          hist.forEach(function (h) {
+            const hv = String(h.nomor || '');
+            if (hv.indexOf(fullPrefix) === 0) {
+              const hn = parseInt(hv.substring(fullPrefix.length), 10);
+              if (!isNaN(hn) && hn > maxSeq) maxSeq = hn;
+            }
+          });
+        } catch (e) {}
+      }
+    });
+    const nextStr = String(maxSeq + 1).padStart(4, '0');
+    return fullPrefix + nextStr;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appendMcuHistory_(existingJson, entry) {
+  let arr = [];
+  if (existingJson) {
+    try { arr = JSON.parse(existingJson); if (!Array.isArray(arr)) arr = []; } catch (e) { arr = []; }
+  }
+  arr.push(entry);
+  return JSON.stringify(arr);
+}
+
+/**
+ * Ambil daftar Sertifikat MCU berstatus FIT untuk syarat pengajuan Mine Permit
+ */
+function apiGetFitMcuCertificates(token) {
+  const actor = requireSession_(token);
+  let mcus = dbReadAll('MCU');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    mcus = mcus.filter(function (m) {
+      return String(m.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const certs = mcus.filter(function (m) {
+    const st = String(m.status || '').toLowerCase();
+    const sm = String(m.status_medis || '').toLowerCase();
+    return Boolean(m.no_sertifikat) && (st.indexOf('sertifikat terbit') !== -1 || sm === 'fit');
+  }).map(function (m) {
+    const expInfo = computeExpiryInfo_(m.tanggal_expired);
+    return {
+      mcu_id: m.id,
+      no_sertifikat: m.no_sertifikat,
+      no_registrasi: m.no_registrasi,
+      nama_karyawan: m.nama_karyawan || m.title,
+      nik: m.nik || '',
+      noid: m.noid || '',
+      jabatan: m.jabatan || '',
+      departemen: m.departemen || '',
+      perusahaan: m.perusahaan || '',
+      hasil: m.hasil || 'Fit to Work',
+      tanggal_mcu: m.tanggal_mcu || '',
+      tanggal_expired: m.tanggal_expired || '',
+      expired_zone: expInfo.zone,
+      expired_label: expInfo.label,
+      dokter_pemeriksa: m.dokter_pemeriksa || ''
+    };
+  });
+  return { success: true, certificates: certs };
+}
+
 function apiSaveRecord(token, sheetName, payload) {
   const actor = requireSession_(token);
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
@@ -561,16 +659,81 @@ function apiSaveRecord(token, sheetName, payload) {
   if (actor.role === 'Kontraktor' && CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
   if (sheetName === 'Users' && !payload.id) return apiCreateUser(token, payload);
 
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
   const data = Object.assign({}, payload);
   if (DB_SCHEMAS[sheetName].indexOf('creator') !== -1 && !data.creator) data.creator = actor.nama;
 
-  if (actor.role === 'Kontraktor') {
-    if (DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) data.perusahaan = actor.perusahaan;
-    if (sheetName === 'MCU') {
-      data.status = 'Menunggu Dokter';
+  // ATURAN KHUSUS MODUL MCU (Poin 1: Kontraktor & Admin [serta Owner] mengajukan MCU -> selalu masuk verifikasi Dokter)
+  if (sheetName === 'MCU') {
+    if (actor.role === 'Kontraktor') {
+      data.perusahaan = actor.perusahaan;
+    }
+    if (!data.id) {
+      if (!data.no_registrasi || String(data.no_registrasi).trim() === '') {
+        data.no_registrasi = generateAutoNumber_('MCU', 'MCU', 'no_registrasi');
+      }
+      data.status = 'Menunggu Verifikasi Dokter';
       data.status_medis = 'Menunggu Dokter';
-      if (!data.hasil) data.hasil = 'Menunggu Pemeriksaan';
-    } else if (sheetName === 'PTW') data.status = 'Diajukan';
+      data.hasil = 'Menunggu Pemeriksaan';
+      data.no_sertifikat = '';
+      data.no_rujukan = '';
+      data.followup_count = '0';
+      data.riwayat_json = appendMcuHistory_('', {
+        waktu: nowStr,
+        aktor: actor.nama,
+        role: actor.role,
+        aksi: 'PENGAJUAN',
+        nomor: data.no_registrasi,
+        catatan: data.catatan || 'Pengajuan hasil MCU awal'
+      });
+    } else {
+      const oldMcu = dbReadAll('MCU').find(function (r) { return r.id === data.id; });
+      if (!oldMcu) throw new Error('Data MCU tidak ditemukan.');
+      if (actor.role === 'Kontraktor' && String(oldMcu.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+        throw new Error('AKSES DITOLAK: Anda hanya dapat mengubah pengajuan MCU perusahaan Anda.');
+      }
+      if (String(oldMcu.status || '').toLowerCase().indexOf('sertifikat terbit') !== -1) {
+        throw new Error('Pengajuan MCU yang sudah terbit Sertifikat FIT tidak dapat diubah.');
+      }
+      // Pertahankan field medis yang dikelola dokter
+      data.no_sertifikat = oldMcu.no_sertifikat;
+      data.no_rujukan = oldMcu.no_rujukan;
+      data.status_medis = oldMcu.status_medis;
+      data.status = oldMcu.status;
+      data.riwayat_json = oldMcu.riwayat_json;
+    }
+  }
+
+  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib melampirkan Sertifikat MCU berstatus FIT!)
+  if (sheetName === 'MinePermit') {
+    const certNo = String(data.no_sertifikat_mcu || '').trim();
+    if (!certNo) {
+      throw new Error('SYARAT WAJIB: Pengajuan Mine Permit harus memilih Sertifikat MCU berstatus FIT (Sertifikat Terbit) dari Dokter Perusahaan.');
+    }
+    const mcuMatch = dbReadAll('MCU').find(function (m) {
+      return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
+    });
+    if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
+      throw new Error('Sertifikat MCU "' + certNo + '" tidak ditemukan atau belum berstatus FIT dari Dokter Perusahaan.');
+    }
+    if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
+    }
+    const expInfo = computeExpiryInfo_(mcuMatch.tanggal_expired);
+    if (expInfo.zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + '). Harap ajukan MCU baru terlebih dahulu.');
+    }
+    data.mcu_id = mcuMatch.id;
+    data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    if (!data.expired_date && mcuMatch.tanggal_expired) data.expired_date = mcuMatch.tanggal_expired;
+    if (!data.nama && mcuMatch.nama_karyawan) data.nama = mcuMatch.nama_karyawan;
+    if (!data.nik && mcuMatch.nik) data.nik = mcuMatch.nik;
+    if (!data.noid && mcuMatch.noid) data.noid = mcuMatch.noid;
+  }
+
+  if (actor.role === 'Kontraktor' && sheetName !== 'MCU') {
+    if (DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) data.perusahaan = actor.perusahaan;
+    if (sheetName === 'PTW') data.status = 'Diajukan';
     else if (sheetName === 'SPIP') data.status = 'Proses';
     else if (sheetName === 'Hazard') data.status = 'Terbuka';
     else if (DB_SCHEMAS[sheetName].indexOf('status') !== -1) data.status = 'Open';
@@ -586,9 +749,6 @@ function apiSaveRecord(token, sheetName, payload) {
         throw new Error('Pengajuan yang sudah disetujui tidak dapat diubah oleh Kontraktor.');
       }
     }
-  } else if (sheetName === 'MCU' && !data.id) {
-    if (!data.status_medis) data.status_medis = 'Menunggu Dokter';
-    if (!data.status) data.status = 'Menunggu Dokter';
   }
 
   if (sheetName === 'SafeBehaviour') {
@@ -613,29 +773,143 @@ function apiSaveRecord(token, sheetName, payload) {
     saved = dbInsert(sheetName, data);
     writeAuditLog(actor.email, actor.role, sheetName, 'CREATE', 'Menambah pengajuan/data baru ID ' + saved.id);
   }
+  CacheService.getScriptCache().remove('DBEST_PUBLIC_CFG');
   return { success: true, record: saved };
 }
 
+/**
+ * Verifikasi Medis MCU oleh Dokter Perusahaan (Awal & Verifikasi Ulang Follow Up)
+ * - Keputusan FIT: Terbitkan Nomor Sertifikat MCU otomatis (CERT-MCU/YYYY/MM/XXXX) -> Sertifikat langsung keluar!
+ * - Keputusan FOLLOW_UP: Terbitkan Nomor Surat Rujukan otomatis (RUJ-MCU/YYYY/MM/XXXX) -> Kembali ke Kontraktor dengan catatan follow up!
+ */
 function apiDoctorVerifyMcu(token, id, payload) {
   const actor = requireRoles_(token, ['Dokter', 'Admin']);
   if (!id) throw new Error('ID pengajuan MCU wajib diisi.');
-  if (!payload || !payload.hasil || !payload.status_medis) throw new Error('Hasil medis dan keputusan verifikasi wajib dipilih.');
+  const keputusan = String((payload && payload.keputusan) || '').toUpperCase();
+  if (keputusan !== 'FIT' && keputusan !== 'FOLLOW_UP') {
+    throw new Error('Pilih keputusan dokter: FIT (Terbitkan Sertifikat) atau FOLLOW_UP (Keluarkan Surat Rujukan).');
+  }
+
+  const oldRec = dbReadAll('MCU').find(function (r) { return r.id === id; });
+  if (!oldRec) throw new Error('Data MCU tidak ditemukan.');
 
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
-  const nextWorkflowStatus = payload.status_medis === 'Verified Medis'
-    ? 'Menunggu Approval Owner'
-    : 'Rujukan / Perlu Tindak Lanjut';
+  const isReverify = String(oldRec.status || '').toLowerCase().indexOf('follow up') !== -1;
+  let updates = {};
 
-  const updated = dbUpdate('MCU', id, {
-    hasil: payload.hasil,
-    tanggal_expired: payload.tanggal_expired || '',
-    status_medis: payload.status_medis,
+  if (keputusan === 'FIT') {
+    const certNo = oldRec.no_sertifikat || generateAutoNumber_('CERT-MCU', 'MCU', 'no_sertifikat');
+    const hasilFit = payload.hasil || 'Fit to Work';
+    let expDate = payload.tanggal_expired || oldRec.tanggal_expired || '';
+    if (!expDate) {
+      const baseDate = oldRec.tanggal_mcu ? new Date(oldRec.tanggal_mcu) : new Date();
+      baseDate.setFullYear(baseDate.getFullYear() + 1);
+      expDate = Utilities.formatDate(baseDate, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    }
+    updates = {
+      hasil: hasilFit,
+      tanggal_expired: expDate,
+      status_medis: 'FIT',
+      dokter_pemeriksa: actor.nama,
+      catatan_dokter: payload.catatan_dokter || 'Memenuhi syarat kesehatan kerja.',
+      verified_at: nowStr,
+      no_sertifikat: certNo,
+      status: 'Sertifikat Terbit (FIT)',
+      riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+        waktu: nowStr,
+        aktor: actor.nama,
+        role: actor.role,
+        aksi: isReverify ? 'FOLLOW_UP_DITERIMA_FIT' : 'VERIFIKASI_FIT',
+        nomor: certNo,
+        catatan: (hasilFit + ' — ' + (payload.catatan_dokter || 'Sertifikat MCU diterbitkan.')).trim()
+      })
+    };
+
+    // Sinkronkan juga ke tabel Manpower jika Noid cocok
+    if (oldRec.noid) {
+      const mp = dbReadAll('Manpower').find(function (m) {
+        return String(m.noid || '').trim().toUpperCase() === String(oldRec.noid).trim().toUpperCase();
+      });
+      if (mp) {
+        dbUpdate('Manpower', mp.id, { hasil_mcu: hasilFit, status_mcu: 'Valid', expired_mcu: expDate });
+      }
+    }
+
+    const updated = dbUpdate('MCU', id, updates);
+    writeAuditLog(actor.email, actor.role, 'MCU', 'RELEASE_CERTIFICATE', 'Sertifikat ' + certNo + ' diterbitkan untuk ' + (oldRec.nama_karyawan || oldRec.no_registrasi));
+    CacheService.getScriptCache().remove('DBEST_PUBLIC_CFG');
+    return { success: true, record: updated, generatedNumber: certNo, type: 'CERTIFICATE' };
+  }
+
+  // Keputusan FOLLOW_UP (awal atau tolak follow up -> selalu keluarkan Nomor Surat Rujukan baru!)
+  const catatanFu = String(payload.catatan_follow_up || payload.catatan_dokter || '').trim();
+  if (!catatanFu) {
+    throw new Error('Catatan instruksi Follow Up / Rujukan wajib diisi oleh Dokter.');
+  }
+  const refNo = generateAutoNumber_('RUJ-MCU', 'MCU', 'no_rujukan');
+  updates = {
+    hasil: 'Follow Up',
+    status_medis: 'Follow Up',
     dokter_pemeriksa: actor.nama,
-    catatan_dokter: payload.catatan_dokter || '',
+    catatan_dokter: catatanFu,
+    catatan_follow_up: catatanFu,
     verified_at: nowStr,
-    status: nextWorkflowStatus
+    no_rujukan: refNo,
+    status: 'Perlu Follow Up',
+    riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+      waktu: nowStr,
+      aktor: actor.nama,
+      role: actor.role,
+      aksi: isReverify ? 'FOLLOW_UP_DITOLAK_RUJUKAN_BARU' : 'SURAT_RUJUKAN_FOLLOW_UP',
+      nomor: refNo,
+      catatan: catatanFu
+    })
+  };
+
+  const updated = dbUpdate('MCU', id, updates);
+  writeAuditLog(actor.email, actor.role, 'MCU', 'ISSUE_REFERRAL', 'Surat Rujukan ' + refNo + ' dikeluarkan untuk ' + (oldRec.nama_karyawan || oldRec.no_registrasi));
+  return { success: true, record: updated, generatedNumber: refNo, type: 'REFERRAL' };
+}
+
+/**
+ * Upload Bukti Follow Up MCU oleh Kontraktor / Admin -> dikembalikan ke Dokter untuk verifikasi ulang
+ */
+function apiSubmitMcuFollowUp(token, id, payload) {
+  const actor = requireRoles_(token, ['Kontraktor', 'Admin', 'Owner']);
+  if (!id) throw new Error('ID pengajuan MCU wajib diisi.');
+  const oldRec = dbReadAll('MCU').find(function (r) { return r.id === id; });
+  if (!oldRec) throw new Error('Data MCU tidak ditemukan.');
+  if (actor.role === 'Kontraktor' && String(oldRec.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+    throw new Error('AKSES DITOLAK: Anda hanya dapat mengunggah follow up perusahaan Anda sendiri.');
+  }
+  if (String(oldRec.status || '').toLowerCase() !== 'perlu follow up') {
+    throw new Error('Status MCU saat ini bukan "Perlu Follow Up".');
+  }
+
+  const fileUrl = String((payload && payload.followup_file_url) || '').trim();
+  const note = String((payload && payload.followup_catatan_kontraktor) || '').trim();
+  if (!fileUrl) {
+    throw new Error('Bukti hasil Follow Up (file/URL lampiran) wajib diunggah.');
+  }
+
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  const nextCount = Number(oldRec.followup_count || 0) + 1;
+  const updated = dbUpdate('MCU', id, {
+    followup_file_url: fileUrl,
+    followup_catatan_kontraktor: note,
+    followup_count: String(nextCount),
+    status_medis: 'Verifikasi Follow Up',
+    status: 'Menunggu Verifikasi Follow Up',
+    riwayat_json: appendMcuHistory_(oldRec.riwayat_json, {
+      waktu: nowStr,
+      aktor: actor.nama,
+      role: actor.role,
+      aksi: 'UPLOAD_BUKTI_FOLLOW_UP_' + nextCount,
+      nomor: oldRec.no_rujukan || '',
+      catatan: (note || 'Bukti follow up diunggah') + ' [Lampiran terlampir]'
+    })
   });
-  writeAuditLog(actor.email, actor.role, 'MCU', 'DOCTOR_VERIFY', 'Verifikasi medis ' + (updated.no_registrasi || id) + ' -> ' + payload.hasil);
+  writeAuditLog(actor.email, actor.role, 'MCU', 'SUBMIT_FOLLOW_UP', 'Upload bukti follow up ke-' + nextCount + ' untuk ' + (oldRec.no_registrasi || id));
   return { success: true, record: updated };
 }
 
