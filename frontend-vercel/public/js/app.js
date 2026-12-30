@@ -295,14 +295,176 @@ function riskBadge(risk) {
 }
 
 /* ============================================================================
- * 2. SCREEN SWITCHING (LANDING <-> LOGIN <-> APP SHELL) & AUTH
+ * 2. SPLIT-SCREEN PORTAL (CONSTELLATION + QUOTES + THEME + TOAST) & AUTH
  * ============================================================================ */
-function showLandingScreen() {
+const SAFETY_QUOTES = [
+  {
+    prefix: 'Cinta boleh buta, tapi ',
+    highlight: 'area kerja jangan.',
+    sub: 'Kita tidak bisa memperbaiki apa yang tidak kita ukur. Data keselamatan memberikan kompas bagi manajemen untuk membangun budaya keselamatan yang nyata.'
+  },
+  {
+    prefix: 'Pulang selamat bukan kebetulan, tapi ',
+    highlight: 'pilihan setiap hari.',
+    sub: 'Setiap pemeriksaan MCU, Induksi, Mine Permit, dan SIMPER adalah pagar pelindung agar seluruh tim kembali bertemu keluarga dengan utuh.'
+  },
+  {
+    prefix: 'Jika terasa tidak aman, ',
+    highlight: 'berhenti & laporkan.',
+    sub: 'Stop Work Authority adalah hak dan tanggung jawab setiap pekerja. Tidak ada target produksi yang lebih berharga daripada nyawa manusia.'
+  },
+  {
+    prefix: 'Listrik tak terlihat — wajib ',
+    highlight: 'LOTO & uji nol volt.',
+    sub: 'Isolasi energi, kunci gembok pribadi, dan lakukan Test Before Touch sebelum menyentuh instalasi atau peralatan bertegangan.'
+  }
+];
+APP.quoteIdx = 0;
+APP.constellationRaf = null;
+APP.toastTimer = null;
+
+function setSafetyQuote(idx) {
+  APP.quoteIdx = ((idx % SAFETY_QUOTES.length) + SAFETY_QUOTES.length) % SAFETY_QUOTES.length;
+  const q = SAFETY_QUOTES[APP.quoteIdx];
+  const hEl = document.getElementById('lp-quote-headline');
+  const sEl = document.getElementById('lp-quote-subtext');
+  if (hEl) {
+    hEl.innerHTML = `&ldquo;${esc(q.prefix)}<span class="quote-brush-wrap">${esc(q.highlight)}<svg class="quote-brush-svg" viewBox="0 0 220 12" preserveAspectRatio="none"><path d="M2 8 Q60 2 112 6 T218 4" stroke="#10b981" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M12 10 Q90 6 205 9" stroke="#34d399" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.75"/></svg></span>&rdquo;`;
+  }
+  if (sEl) sEl.textContent = q.sub;
+  document.querySelectorAll('#lp-quote-dots .quote-dot').forEach((btn, i) => {
+    btn.classList.toggle('active', i === APP.quoteIdx);
+  });
+}
+
+function nextSafetyQuote() {
+  setSafetyQuote(APP.quoteIdx + 1);
+}
+
+function toggleLoginCardTheme(forceDark) {
+  const panel = document.getElementById('split-right-panel');
+  const icon = document.getElementById('cred-theme-icon');
+  if (!panel) return;
+  const isDark = typeof forceDark === 'boolean' ? forceDark : !panel.classList.contains('cred-dark');
+  panel.classList.toggle('cred-dark', isDark);
+  if (icon) icon.className = isDark ? 'bi bi-sun-fill text-warning' : 'bi bi-moon-stars-fill';
+  try { localStorage.setItem('ohse_cred_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+}
+
+function showPortalToast(title, msg) {
+  const el = document.getElementById('portal-toast');
+  if (!el) return;
+  document.getElementById('portal-toast-title').textContent = title || 'Berhasil';
+  document.getElementById('portal-toast-msg').textContent = msg || '';
+  el.classList.remove('d-none-strict');
+  if (APP.toastTimer) clearTimeout(APP.toastTimer);
+  APP.toastTimer = setTimeout(hidePortalToast, 5500);
+}
+
+function hidePortalToast() {
+  const el = document.getElementById('portal-toast');
+  if (el) el.classList.add('d-none-strict');
+}
+
+function stopConstellationCanvas() {
+  if (APP.constellationRaf) {
+    cancelAnimationFrame(APP.constellationRaf);
+    APP.constellationRaf = null;
+  }
+}
+
+function initConstellationCanvas() {
+  stopConstellationCanvas();
+  const canvas = document.getElementById('constellation-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const parent = canvas.parentElement;
+
+  function resize() {
+    canvas.width = parent.clientWidth || 800;
+    canvas.height = parent.clientHeight || 700;
+  }
+  resize();
+
+  const count = Math.min(54, Math.max(26, Math.floor((canvas.width * canvas.height) / 18000)));
+  const nodes = [];
+  for (let i = 0; i < count; i++) {
+    nodes.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: (Math.random() - 0.5) * 0.34,
+      vy: (Math.random() - 0.5) * 0.34,
+      r: Math.random() * 1.6 + 1.1
+    });
+  }
+
+  function step() {
+    const landing = document.getElementById('landing-screen');
+    if (!landing || landing.classList.contains('d-none-strict')) {
+      APP.constellationRaf = null;
+      return;
+    }
+    if (canvas.width !== parent.clientWidth || canvas.height !== parent.clientHeight) resize();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      n.x += n.vx;
+      n.y += n.vy;
+      if (n.x < 0 || n.x > canvas.width) n.vx *= -1;
+      if (n.y < 0 || n.y > canvas.height) n.vy *= -1;
+
+      for (let j = i + 1; j < nodes.length; j++) {
+        const m = nodes[j];
+        const dx = n.x - m.x;
+        const dy = n.y - m.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 145) {
+          const alpha = (1 - dist / 145) * 0.28;
+          ctx.strokeStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(n.x, n.y);
+          ctx.lineTo(m.x, m.y);
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.72)';
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    APP.constellationRaf = requestAnimationFrame(step);
+  }
+  APP.constellationRaf = requestAnimationFrame(step);
+}
+
+function showLandingScreen(focusLogin = false) {
   destroyCharts();
   document.getElementById('app-shell').classList.add('d-none-strict');
   document.getElementById('login-screen').classList.add('d-none-strict');
   document.getElementById('landing-screen').classList.remove('d-none-strict');
+
+  const savedEmail = localStorage.getItem('ohse_remember_email') || '';
+  const emailEl = document.getElementById('login-email');
+  if (emailEl && savedEmail && !emailEl.value) emailEl.value = savedEmail;
+  const passEl = document.getElementById('login-password');
+  if (passEl) passEl.value = '';
+  const capEl = document.getElementById('login-captcha');
+  if (capEl) capEl.value = '';
+
+  const savedTheme = localStorage.getItem('ohse_cred_theme');
+  if (savedTheme === 'dark') toggleLoginCardTheme(true);
+
+  refreshCaptcha();
+  initConstellationCanvas();
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (focusLogin && emailEl) emailEl.focus();
+}
+
+function showLoginScreen() {
+  showLandingScreen(true);
 }
 
 function openSafetyMessageModal() {
@@ -310,17 +472,14 @@ function openSafetyMessageModal() {
   if (el) bootstrap.Modal.getOrCreateInstance(el).show();
 }
 
-function showLoginScreen() {
-  destroyCharts();
-  document.getElementById('landing-screen').classList.add('d-none-strict');
-  document.getElementById('app-shell').classList.add('d-none-strict');
-  document.getElementById('login-screen').classList.remove('d-none-strict');
-  document.getElementById('login-password').value = '';
-  document.getElementById('login-captcha').value = '';
-  refreshCaptcha();
+function openPortalGuideModal() {
+  const el = document.getElementById('portalGuideModal');
+  if (el) bootstrap.Modal.getOrCreateInstance(el).show();
 }
 
 function showAppShell() {
+  stopConstellationCanvas();
+  hidePortalToast();
   document.getElementById('landing-screen').classList.add('d-none-strict');
   document.getElementById('login-screen').classList.add('d-none-strict');
   document.getElementById('app-shell').classList.remove('d-none-strict');
@@ -409,6 +568,11 @@ async function handleLoginSubmit(e) {
     APP.token = res.token;
     APP.user = res.user;
     sessionStorage.setItem('dbest_token', res.token);
+    const rem = document.getElementById('login-remember');
+    try {
+      if (rem && rem.checked) localStorage.setItem('ohse_remember_email', email);
+      else localStorage.removeItem('ohse_remember_email');
+    } catch (e) {}
     showAppShell();
     navigate('dashboard');
   } catch (err) {
@@ -429,6 +593,7 @@ async function handleLogout() {
   APP.user = null;
   sessionStorage.removeItem('dbest_token');
   showLandingScreen();
+  showPortalToast('Logout Berhasil', 'Anda telah keluar dari sesi kerja sistem.');
 }
 
 /* ============================================================================
