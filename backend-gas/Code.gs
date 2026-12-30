@@ -174,25 +174,38 @@ function onOpen() {
 }
 
 /**
- * Konfigurasi publik untuk Landing Page & Login Screen
+ * Konfigurasi publik untuk Landing Page & Login Screen (super cepat dengan CacheService 2 menit)
  */
 function apiGetPublicConfig() {
-  ensureSchema(getSpreadsheet());
-  if (dbReadAll('Users').length === 0) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('DBEST_PUBLIC_CFG');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+
+  const ss = ensureSchema(getSpreadsheet(), false);
+  const usersSh = ss.getSheetByName('Users');
+  if (!usersSh || usersSh.getLastRow() <= 1) {
     setupDatabase(false);
   }
   const settings = getAppSettingsMap();
-  return {
+  const countRows = function (name) {
+    const sh = ss.getSheetByName(name);
+    return sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+  };
+  const result = {
     success: true,
     settings: settings,
     publicStats: {
-      perusahaan: dbReadAll('Perusahaan').length,
-      manpower: dbReadAll('Manpower').length,
-      permit: dbReadAll('MinePermit').length,
-      mcu: dbReadAll('MCU').length,
-      spip: dbReadAll('SPIP').length
+      perusahaan: countRows('Perusahaan'),
+      manpower: countRows('Manpower'),
+      permit: countRows('MinePermit'),
+      mcu: countRows('MCU'),
+      spip: countRows('SPIP')
     }
   };
+  cache.put('DBEST_PUBLIC_CFG', JSON.stringify(result), 120);
+  return result;
 }
 
 /**
