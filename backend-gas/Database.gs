@@ -11,8 +11,12 @@ const DB_CONFIG = {
   SPREADSHEET_NAME: "D'BEST OHSE Database - PT Cemerlang Asa Mandiri",
   DRIVE_FOLDER_NAME: "D'BEST Attachments",
   PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
-  PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID'
+  PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
+  PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
+  CURRENT_SCHEMA_VER: '3.2'
 };
+
+var _CACHED_SS_ = null;
 
 /**
  * Default pengaturan branding aplikasi (dapat diubah oleh Admin via UI)
@@ -190,12 +194,15 @@ const DB_SCHEMAS = {
  * Mengambil atau membuat Spreadsheet utama secara otomatis.
  */
 function getSpreadsheet() {
+  if (_CACHED_SS_) return _CACHED_SS_;
+
   const props = PropertiesService.getScriptProperties();
   let ssId = props.getProperty(DB_CONFIG.PROP_SS_ID);
 
   if (ssId) {
     try {
-      return SpreadsheetApp.openById(ssId);
+      _CACHED_SS_ = SpreadsheetApp.openById(ssId);
+      return _CACHED_SS_;
     } catch (e) {}
   }
 
@@ -203,13 +210,15 @@ function getSpreadsheet() {
     const active = SpreadsheetApp.getActiveSpreadsheet();
     if (active) {
       props.setProperty(DB_CONFIG.PROP_SS_ID, active.getId());
-      return active;
+      _CACHED_SS_ = active;
+      return _CACHED_SS_;
     }
   } catch (e) {}
 
   const ss = SpreadsheetApp.create(DB_CONFIG.SPREADSHEET_NAME);
   props.setProperty(DB_CONFIG.PROP_SS_ID, ss.getId());
-  return ss;
+  _CACHED_SS_ = ss;
+  return _CACHED_SS_;
 }
 
 /**
@@ -234,58 +243,57 @@ function getAttachmentFolder() {
 }
 
 /**
- * Pastikan semua sheet dan header tersedia (termasuk migrasi kolom baru).
+ * Pastikan semua sheet dan header tersedia (hanya berjalan 1x per versi skema agar cepat!).
  */
-function ensureSchema(ss) {
+function ensureSchema(ss, forceCheck) {
   const targetSs = ss || getSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  if (!forceCheck && props.getProperty(DB_CONFIG.PROP_SCHEMA_VER) === DB_CONFIG.CURRENT_SCHEMA_VER) {
+    return targetSs;
+  }
+
+  const existingSheets = {};
+  targetSs.getSheets().forEach(function (sh) { existingSheets[sh.getName()] = sh; });
+
   Object.keys(DB_SCHEMAS).forEach(function (sheetName) {
-    let sheet = targetSs.getSheetByName(sheetName);
+    let sheet = existingSheets[sheetName];
     const headers = DB_SCHEMAS[sheetName];
     if (!sheet) {
       sheet = targetSs.insertSheet(sheetName);
-      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-      sheet.getRange(1, 1, 1, headers.length)
-        .setBackground('#012970')
-        .setFontColor('#ffffff')
-        .setFontWeight('bold');
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers])
+        .setBackground('#012970').setFontColor('#ffffff').setFontWeight('bold');
       sheet.setFrozenRows(1);
-    } else if (sheet.getLastRow() === 0) {
-      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-      sheet.getRange(1, 1, 1, headers.length)
-        .setBackground('#012970')
-        .setFontColor('#ffffff')
-        .setFontWeight('bold');
+    } else if (sheet.getLastRow() === 0 || sheet.getLastColumn() < headers.length) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers])
+        .setBackground('#012970').setFontColor('#ffffff').setFontWeight('bold');
       sheet.setFrozenRows(1);
-    } else {
-      // Sinkronkan jika ada tambahan kolom baru (misal kolom Dokter di MCU)
-      const existingCols = sheet.getLastColumn();
-      if (existingCols < headers.length) {
-        sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-        sheet.getRange(1, 1, 1, headers.length)
-          .setBackground('#012970')
-          .setFontColor('#ffffff')
-          .setFontWeight('bold');
-      }
     }
   });
 
-  const defaultSheet = targetSs.getSheetByName('Sheet1');
+  const defaultSheet = existingSheets['Sheet1'];
   if (defaultSheet && targetSs.getSheets().length > 1 && defaultSheet.getLastRow() === 0) {
     targetSs.deleteSheet(defaultSheet);
   }
+  props.setProperty(DB_CONFIG.PROP_SCHEMA_VER, DB_CONFIG.CURRENT_SCHEMA_VER);
   return targetSs;
 }
 
 /**
- * Membaca pengaturan aplikasi (Branding, Nama, Logo, FAQ, Kontak)
+ * Membaca pengaturan aplikasi (Branding, Nama, Logo, FAQ, Kontak) dengan cache 2 menit
  */
 function getAppSettingsMap() {
-  const ss = ensureSchema(getSpreadsheet());
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('DBEST_APP_SETTINGS');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+  ensureSchema(getSpreadsheet(), false);
   const rows = dbReadAll('AppSettings');
   const map = Object.assign({}, DEFAULT_APP_SETTINGS);
   rows.forEach(function (r) {
     if (r.key) map[r.key] = r.value;
   });
+  cache.put('DBEST_APP_SETTINGS', JSON.stringify(map), 120);
   return map;
 }
 
@@ -293,7 +301,7 @@ function getAppSettingsMap() {
  * Menyimpan satu atau beberapa kunci pengaturan aplikasi ke sheet AppSettings
  */
 function saveAppSettingsMap(updates, actorEmail) {
-  const ss = ensureSchema(getSpreadsheet());
+  const ss = ensureSchema(getSpreadsheet(), false);
   const sheet = ss.getSheetByName('AppSettings');
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
   const lastRow = sheet.getLastRow();
@@ -315,6 +323,9 @@ function saveAppSettingsMap(updates, actorEmail) {
     }
   });
 
+  const cache = CacheService.getScriptCache();
+  cache.remove('DBEST_APP_SETTINGS');
+  cache.remove('DBEST_PUBLIC_CFG');
   return getAppSettingsMap();
 }
 
@@ -322,18 +333,21 @@ function saveAppSettingsMap(updates, actorEmail) {
  * Setup awal database & data contoh 4 Role (Admin, Owner, Dokter, Kontraktor)
  */
 function setupDatabase(forceReseed) {
-  const ss = ensureSchema(getSpreadsheet());
+  const ss = ensureSchema(getSpreadsheet(), true);
   const usersSheet = ss.getSheetByName('Users');
 
   if (forceReseed || usersSheet.getLastRow() <= 1) {
     seedInitialData_(ss, !!forceReseed);
   }
 
-  // Pastikan AppSettings terisi
   const setSheet = ss.getSheetByName('AppSettings');
   if (forceReseed || setSheet.getLastRow() <= 1) {
     saveAppSettingsMap(DEFAULT_APP_SETTINGS, 'system');
   }
+
+  const cache = CacheService.getScriptCache();
+  cache.remove('DBEST_APP_SETTINGS');
+  cache.remove('DBEST_PUBLIC_CFG');
 
   return {
     success: true,
