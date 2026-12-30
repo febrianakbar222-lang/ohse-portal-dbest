@@ -177,7 +177,7 @@ function apiCreateUser(token, data) {
     password_hash: hashPassword_(plainPass, salt),
     salt: salt,
     role: cleanRole,
-    perusahaan: data.perusahaan || 'PT Cemerlang Asa Mandiri',
+    perusahaan: data.perusahaan || 'PT Owner Utama',
     email_pjo: data.email_pjo || '',
     departemen: data.departemen || 'OHSE',
     jabatan: data.jabatan || '',
