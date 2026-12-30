@@ -769,7 +769,7 @@
 
   <!-- Modal Khusus Verifikasi Medis MCU oleh Dokter -->
   <div class="modal fade" id="doctorVerifyModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content border-0 rounded-4 shadow">
         <div class="modal-header bg-success text-white rounded-top-4">
           <h5 class="modal-title fw-bold text-white"><i class="bi bi-heart-pulse me-2"></i>Verifikasi Hasil Medical Check Up (Dokter)</h5>
@@ -780,7 +780,28 @@
           <div class="modal-footer border-top">
             <button type="button" class="btn btn-light border rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
             <button type="submit" class="btn btn-success rounded-pill px-4">
-              <i class="bi bi-check2-all me-1"></i>Simpan Verifikasi Medis
+              <i class="bi bi-check2-all me-1"></i>Simpan Keputusan Dokter
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Khusus Upload Bukti Follow Up MCU (Kontraktor / Admin) -->
+  <div class="modal fade" id="followUpModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header bg-warning-subtle border-bottom rounded-top-4">
+          <h5 class="modal-title fw-bold text-dark"><i class="bi bi-upload me-2 text-warning"></i>Upload Bukti Follow Up MCU</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="followup-upload-form" onsubmit="handleSubmitFollowUp(event)">
+          <div class="modal-body" id="followUpBody"></div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-light border rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-warning fw-semibold rounded-pill px-4">
+              <i class="bi bi-send-check me-1"></i>Kirim ke Dokter untuk Verifikasi Ulang
             </button>
           </div>
         </form>
