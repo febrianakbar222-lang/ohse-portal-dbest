@@ -1,0 +1,1747 @@
+/** OHSE Portal — ALL-IN-ONE Google Apps Script Backend (V3.2 Fast White-Label) */
+
+/**
+ * ============================================================================
+ * D'BEST | PT Cemerlang Asa Mandiri — Google Sheets Database Engine (V3.1 RBAC)
+ * File: Database.gs
+ * ============================================================================
+ * Mengelola seluruh tabel (25 sheet) termasuk AppSettings (Branding/Logo/FAQ),
+ * 4 Role (Admin, Owner, Dokter, Kontraktor), dan AuditLog (Log Aktivitas).
+ */
+
+const DB_CONFIG = {
+  SPREADSHEET_NAME: 'OHSE Portal Database',
+  DRIVE_FOLDER_NAME: 'OHSE Portal Attachments',
+  PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
+  PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
+  PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
+  CURRENT_SCHEMA_VER: '3.2'
+};
+
+var _CACHED_SS_ = null;
+
+/**
+ * Default pengaturan branding aplikasi (dapat diubah oleh Admin via UI)
+ */
+const DEFAULT_APP_SETTINGS = {
+  app_name: 'OHSE Portal',
+  company_name: 'Perusahaan Anda',
+  app_tagline: 'Periksa. Laporkan. Pulang selamat.',
+  app_subtitle: 'Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
+  hero_badge: 'OHSE Digital Platform • V3.2',
+  logo_url: '',
+  primary_color: '#1d4ed8',
+  footer_text: '© Copyright OHSE Portal · Integrated Safety System',
+  contact_email: 'ohse@perusahaan.co.id',
+  contact_phone: '+62 541 000 0000',
+  contact_address: 'Site Operasional',
+  faq_json: JSON.stringify([
+    {
+      q: "Apa itu sistem OHSE ini dan siapa saja penggunanya?",
+      a: "Sistem ini adalah portal terpadu OHSE pertambangan dengan 4 peran akses: Admin (pengaturan branding, log aktivitas, sistem & akun), Owner (input operasional & approval pengajuan), Dokter (verifikasi medis MCU), dan Kontraktor (pengelolaan pengajuan perusahaan)."
+    },
+    {
+      q: "Bagaimana alur pengajuan MCU hingga terbit Mine Permit?",
+      a: "1) Kontraktor menginput pengajuan MCU. 2) Dokter Perusahaan memverifikasi hasil medis (Fit to Work / Fit with Note / Unfit) beserta tanggal expired. 3) Owner menyetujui (Approve) MCU & Induksi, lalu menerbitkan Mine Permit dan SIMPER."
+    },
+    {
+      q: "Apa arti warna zona pada Monitoring Masa Berlaku?",
+      a: "Merah = Lewat masa berlaku (Expired), Oranye = Kritis (<= 30 hari), Kuning = Waspada (31-60 hari), Hijau = Aman (> 60 hari), Abu-abu = Tanggal belum diisi."
+    },
+    {
+      q: "Bagaimana cara mengganti Nama Aplikasi dan Logo?",
+      a: "Login menggunakan akun dengan role Admin, lalu buka menu Pengaturan Aplikasi (Branding) untuk mengubah nama aplikasi, nama perusahaan, slogan, kontak, FAQ, serta mengganti logo secara langsung."
+    },
+    {
+      q: "Di mana data dan lampiran file disimpan?",
+      a: "Seluruh data tersimpan otomatis di Google Spreadsheet (25 tabel) dan dokumen lampiran disimpan aman pada folder Google Drive 'D'BEST Attachments'."
+    }
+  ])
+};
+
+/**
+ * Definisi skema setiap sheet (25 sheet)
+ */
+const DB_SCHEMAS = {
+  AppSettings: ['key', 'value', 'updated_at', 'updated_by'],
+  Users: [
+    'id', 'nama', 'email', 'password_hash', 'salt', 'role',
+    'perusahaan', 'email_pjo', 'departemen', 'jabatan', 'phone',
+    'status', 'created_at'
+  ],
+  Perusahaan: [
+    'id', 'nama', 'kode', 'kategori', 'pic', 'status', 'created_at'
+  ],
+  MasterUnit: [
+    'id', 'tipe_master', 'nama_unit', 'kode', 'keterangan', 'created_at'
+  ],
+  MCU: [
+    'id', 'no_registrasi', 'tanggal_mcu', 'title', 'perusahaan',
+    'jumlah_manpower', 'tanggal_expired', 'hasil', 'status_medis',
+    'dokter_pemeriksa', 'catatan_dokter', 'verified_at',
+    'status', 'catatan', 'file_url', 'creator', 'created_at'
+  ],
+  Manpower: [
+    'id', 'no_registrasi', 'nama', 'nik', 'noid', 'perusahaan',
+    'subcontractor', 'departemen', 'jabatan', 'tanggal_lahir',
+    'gol_darah', 'phone', 'emergency_contact', 'hasil_mcu',
+    'status_mcu', 'expired_mcu', 'aktif', 'status_pengajuan',
+    'catatan', 'pelanggaran', 'created_at'
+  ],
+  Induksi: [
+    'id', 'no_registrasi', 'tanggal', 'title', 'perusahaan',
+    'form_pengajuan', 'jumlah_peserta', 'status', 'catatan',
+    'file_url', 'creator', 'created_at'
+  ],
+  MinePermit: [
+    'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
+    'jabatan', 'departemen', 'perusahaan', 'subcontractor',
+    'type_card', 'gol_darah', 'phone', 'expired_date', 'status',
+    'catatan', 'file_url', 'creator', 'created_at'
+  ],
+  Simper: [
+    'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
+    'jabatan', 'departemen', 'perusahaan', 'jenis_sim', 'simpol',
+    'unit_authority', 'expired_date', 'nilai_p2h', 'nilai_praktek',
+    'status', 'jenis_pengajuan', 'remarks', 'file_url', 'creator', 'created_at'
+  ],
+  Authority: [
+    'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'jabatan',
+    'perusahaan', 'klasifikasi', 'sertifikasi', 'expired_date',
+    'status', 'remarks', 'file_url', 'creator', 'created_at'
+  ],
+  Hazard: [
+    'id', 'no_hazard', 'tanggal', 'kategori_bahaya', 'lokasi',
+    'perusahaan', 'pelapor', 'terlapor', 'level_resiko',
+    'deskripsi', 'rekomendasi', 'tindakan_perbaikan',
+    'next_approve', 'status', 'file_url', 'created_at'
+  ],
+  Inspeksi: [
+    'id', 'no_inspeksi', 'tanggal', 'jenis_inspeksi', 'lokasi',
+    'departemen', 'perusahaan', 'inspektur', 'temuan',
+    'tindakan_perbaikan', 'batas_waktu', 'pic', 'status',
+    'file_url', 'created_at'
+  ],
+  SPIP: [
+    'id', 'no_lambung', 'tanggal', 'unit', 'type_unit', 'perusahaan',
+    'expired_date', 'kondisi', 'comm_mhu', 'comm_con', 'aktif',
+    'status', 'catatan', 'file_url', 'creator', 'created_at'
+  ],
+  UjiKelayakan: [
+    'id', 'no_registrasi', 'unit', 'type_merk', 'perusahaan',
+    'tanggal_inspeksi', 'expired_date', 'pemeriksa', 'status',
+    'remarks', 'file_url', 'creator', 'created_at'
+  ],
+  SafeBehaviour: [
+    'id', 'no_kartu', 'waktu_observasi', 'lokasi', 'perusahaan',
+    'aktivitas', 'jumlah_orang', 'menit_amati', 'observer',
+    'anonim', 'aman_count', 'risiko_count', 'persen_aman', 'iko',
+    'perilaku_dipuji', 'diskusi', 'kesepakatan', 'stop_work',
+    'status', 'tindakan_judul', 'tindakan_tingkat', 'tindakan_pic',
+    'tindakan_batas', 'tindakan_status', 'created_at'
+  ],
+  KatalogPerilaku: [
+    'id', 'kode', 'kategori', 'perilaku_aman', 'contoh_berisiko',
+    'keparahan', 'aktivitas', 'golden_rule', 'aktif'
+  ],
+  PTW: [
+    'id', 'nomor_izin', 'kode_jenis', 'nama_jenis', 'perusahaan',
+    'nama_pemohon', 'jabatan', 'pengawas', 'lokasi', 'jumlah_pekerja',
+    'deskripsi', 'tgl_mulai', 'jam_mulai', 'tgl_selesai', 'jam_selesai',
+    'tgl_fit_to_work', 'peralatan_json', 'potensi_bahaya', 'apd',
+    'link_sop', 'link_jsea', 'link_fit', 'link_sertifikat',
+    'status', 'catatan_approval', 'created_at'
+  ],
+  CTMS: [
+    'id', 'kategori', 'no_dokumen', 'nama_dokumen', 'revisi',
+    'tgl_persetujuan', 'tanggal_terbit', 'integrasi', 'kode_dokumen',
+    'file_url', 'remarks', 'creator', 'created_at'
+  ],
+  LegalPermit: [
+    'id', 'nomor_izin', 'perihal', 'tipe_permit', 'kategori',
+    'instansi_pemberi', 'tgl_sah', 'tgl_exp', 'status',
+    'keterangan', 'file_url', 'created_at'
+  ],
+  Kepatuhan: [
+    'id', 'kode_register', 'aspek', 'jenis', 'nomor_peraturan',
+    'judul', 'tanggal_terbit', 'instansi', 'perusahaan',
+    'tahun_evaluasi', 'ruang_lingkup', 'rangkuman', 'pemenuhan',
+    'file_url', 'created_at'
+  ],
+  Audit: [
+    'id', 'modul_audit', 'periode', 'perusahaan', 'judul',
+    'tahapan', 'nilai_total', 'peringkat', 'temuan_open',
+    'temuan_closed', 'kelengkapan', 'auditor', 'status',
+    'catatan', 'created_at'
+  ],
+  KuisLive: [
+    'id', 'judul', 'topik', 'jumlah_soal', 'mode', 'kode_sesi',
+    'peserta_count', 'status', 'created_at'
+  ],
+  Campaign: [
+    'id', 'tipe', 'judul', 'penulis', 'deskripsi', 'gambar_url',
+    'status', 'tanggal', 'created_at'
+  ],
+  Aktivitas: [
+    'id', 'tipe', 'nama', 'judul', 'tgl_mulai', 'tgl_selesai',
+    'jumlah_hari', 'keterangan', 'pelapor', 'status',
+    'tindak_lanjut', 'created_at'
+  ],
+  AuditLog: [
+    'id', 'waktu', 'user_email', 'user_role', 'modul', 'aksi', 'ringkasan'
+  ]
+};
+
+/**
+ * Mengambil atau membuat Spreadsheet utama secara otomatis.
+ */
+function getSpreadsheet() {
+  if (_CACHED_SS_) return _CACHED_SS_;
+
+  const props = PropertiesService.getScriptProperties();
+  let ssId = props.getProperty(DB_CONFIG.PROP_SS_ID);
+
+  if (ssId) {
+    try {
+      _CACHED_SS_ = SpreadsheetApp.openById(ssId);
+      return _CACHED_SS_;
+    } catch (e) {}
+  }
+
+  try {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) {
+      props.setProperty(DB_CONFIG.PROP_SS_ID, active.getId());
+      _CACHED_SS_ = active;
+      return _CACHED_SS_;
+    }
+  } catch (e) {}
+
+  const ss = SpreadsheetApp.create(DB_CONFIG.SPREADSHEET_NAME);
+  props.setProperty(DB_CONFIG.PROP_SS_ID, ss.getId());
+  _CACHED_SS_ = ss;
+  return _CACHED_SS_;
+}
+
+/**
+ * Mengambil atau membuat folder Google Drive untuk lampiran dokumen.
+ */
+function getAttachmentFolder() {
+  const props = PropertiesService.getScriptProperties();
+  let folderId = props.getProperty(DB_CONFIG.PROP_FOLDER_ID);
+
+  if (folderId) {
+    try {
+      return DriveApp.getFolderById(folderId);
+    } catch (e) {}
+  }
+
+  const folders = DriveApp.getFoldersByName(DB_CONFIG.DRIVE_FOLDER_NAME);
+  const folder = folders.hasNext()
+    ? folders.next()
+    : DriveApp.createFolder(DB_CONFIG.DRIVE_FOLDER_NAME);
+  props.setProperty(DB_CONFIG.PROP_FOLDER_ID, folder.getId());
+  return folder;
+}
+
+/**
+ * Pastikan semua sheet dan header tersedia (hanya berjalan 1x per versi skema agar cepat!).
+ */
+function ensureSchema(ss, forceCheck) {
+  const targetSs = ss || getSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  if (!forceCheck && props.getProperty(DB_CONFIG.PROP_SCHEMA_VER) === DB_CONFIG.CURRENT_SCHEMA_VER) {
+    return targetSs;
+  }
+
+  const existingSheets = {};
+  targetSs.getSheets().forEach(function (sh) { existingSheets[sh.getName()] = sh; });
+
+  Object.keys(DB_SCHEMAS).forEach(function (sheetName) {
+    let sheet = existingSheets[sheetName];
+    const headers = DB_SCHEMAS[sheetName];
+    if (!sheet) {
+      sheet = targetSs.insertSheet(sheetName);
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers])
+        .setBackground('#012970').setFontColor('#ffffff').setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    } else if (sheet.getLastRow() === 0 || sheet.getLastColumn() < headers.length) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers])
+        .setBackground('#012970').setFontColor('#ffffff').setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+  });
+
+  const defaultSheet = existingSheets['Sheet1'];
+  if (defaultSheet && targetSs.getSheets().length > 1 && defaultSheet.getLastRow() === 0) {
+    targetSs.deleteSheet(defaultSheet);
+  }
+  props.setProperty(DB_CONFIG.PROP_SCHEMA_VER, DB_CONFIG.CURRENT_SCHEMA_VER);
+  return targetSs;
+}
+
+/**
+ * Membaca pengaturan aplikasi (Branding, Nama, Logo, FAQ, Kontak) dengan cache 2 menit
+ */
+function getAppSettingsMap() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('DBEST_APP_SETTINGS');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+  ensureSchema(getSpreadsheet(), false);
+  const rows = dbReadAll('AppSettings');
+  const map = Object.assign({}, DEFAULT_APP_SETTINGS);
+  rows.forEach(function (r) {
+    if (r.key) map[r.key] = r.value;
+  });
+  cache.put('DBEST_APP_SETTINGS', JSON.stringify(map), 120);
+  return map;
+}
+
+/**
+ * Menyimpan satu atau beberapa kunci pengaturan aplikasi ke sheet AppSettings
+ */
+function saveAppSettingsMap(updates, actorEmail) {
+  const ss = ensureSchema(getSpreadsheet(), false);
+  const sheet = ss.getSheetByName('AppSettings');
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  const lastRow = sheet.getLastRow();
+  const existingMap = {};
+
+  if (lastRow > 1) {
+    const data = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+    data.forEach(function (row, idx) {
+      existingMap[String(row[0])] = idx + 2;
+    });
+  }
+
+  Object.keys(updates).forEach(function (key) {
+    const val = updates[key] !== undefined && updates[key] !== null ? String(updates[key]) : '';
+    if (existingMap[key]) {
+      sheet.getRange(existingMap[key], 1, 1, 4).setValues([[key, val, nowStr, actorEmail || 'admin']]);
+    } else {
+      sheet.appendRow([key, val, nowStr, actorEmail || 'admin']);
+    }
+  });
+
+  const cache = CacheService.getScriptCache();
+  cache.remove('DBEST_APP_SETTINGS');
+  cache.remove('DBEST_PUBLIC_CFG');
+  return getAppSettingsMap();
+}
+
+/**
+ * Setup awal database & data contoh 4 Role (Admin, Owner, Dokter, Kontraktor)
+ */
+function setupDatabase(forceReseed) {
+  const ss = ensureSchema(getSpreadsheet(), true);
+  const usersSheet = ss.getSheetByName('Users');
+
+  if (forceReseed || usersSheet.getLastRow() <= 1) {
+    seedInitialData_(ss, !!forceReseed);
+  }
+
+  const setSheet = ss.getSheetByName('AppSettings');
+  if (forceReseed || setSheet.getLastRow() <= 1) {
+    saveAppSettingsMap(DEFAULT_APP_SETTINGS, 'system');
+  }
+
+  const cache = CacheService.getScriptCache();
+  cache.remove('DBEST_APP_SETTINGS');
+  cache.remove('DBEST_PUBLIC_CFG');
+
+  return {
+    success: true,
+    spreadsheetId: ss.getId(),
+    spreadsheetUrl: ss.getUrl(),
+    message: "Database berhasil diinisialisasi (" + Object.keys(DB_SCHEMAS).length + " tabel, 4 role akun demo siap pakai)."
+  };
+}
+
+function dbReadAll(sheetName) {
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    ensureSchema(ss);
+    sheet = ss.getSheetByName(sheetName);
+  }
+  const lastRow = sheet.getLastRow();
+  const headers = DB_SCHEMAS[sheetName];
+  if (lastRow <= 1) return [];
+
+  const colsToRead = Math.min(sheet.getLastColumn(), headers.length);
+  const values = sheet.getRange(2, 1, lastRow - 1, colsToRead).getValues();
+  return values.map(function (row) {
+    const obj = {};
+    headers.forEach(function (h, idx) {
+      let val = idx < row.length ? row[idx] : '';
+      if (val instanceof Date) {
+        val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      }
+      obj[h] = val !== undefined && val !== null ? String(val) : '';
+    });
+    return obj;
+  });
+}
+
+function dbInsert(sheetName, data) {
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    ensureSchema(ss);
+    sheet = ss.getSheetByName(sheetName);
+  }
+  const headers = DB_SCHEMAS[sheetName];
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  const record = Object.assign({}, data);
+
+  if (headers[0] === 'id' && !record.id) {
+    record.id = sheetName.substring(0, 3).toUpperCase() + '-' + Utilities.getUuid().substring(0, 8).toUpperCase();
+  }
+  if (headers.indexOf('created_at') !== -1 && !record.created_at) {
+    record.created_at = nowStr;
+  }
+
+  const row = headers.map(function (h) {
+    return record[h] !== undefined && record[h] !== null ? record[h] : '';
+  });
+  sheet.appendRow(row);
+  return record;
+}
+
+function dbUpdate(sheetName, id, updates) {
+  const ss = getSpreadsheet();
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) throw new Error('Sheet tidak ditemukan: ' + sheetName);
+
+  const headers = DB_SCHEMAS[sheetName];
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) throw new Error('Data tidak ditemukan: ' + id);
+
+  const values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i][0]) === String(id)) {
+      const updatedObj = {};
+      const newRow = headers.map(function (h, idx) {
+        let val = updates.hasOwnProperty(h) ? updates[h] : values[i][idx];
+        if (val instanceof Date) {
+          val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        }
+        updatedObj[h] = val !== undefined && val !== null ? String(val) : '';
+        return val !== undefined && val !== null ? val : '';
+      });
+      sheet.getRange(i + 2, 1, 1, headers.length).setValues([newRow]);
+      return updatedObj;
+    }
+  }
+  throw new Error('Record dengan ID ' + id + ' tidak ditemukan di ' + sheetName);
+}
+
+function dbDelete(sheetName, id) {
+  const ss = getSpreadsheet();
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) throw new Error('Sheet tidak ditemukan: ' + sheetName);
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return false;
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(id)) {
+      sheet.deleteRow(i + 2);
+      return true;
+    }
+  }
+  return false;
+}
+
+function writeAuditLog(userEmail, userRole, modul, aksi, ringkasan) {
+  try {
+    dbInsert('AuditLog', {
+      waktu: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'),
+      user_email: userEmail || 'system',
+      user_role: userRole || 'System',
+      modul: modul || '-',
+      aksi: aksi || '-',
+      ringkasan: ringkasan || ''
+    });
+  } catch (e) {}
+}
+
+function dateOffsetStr_(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+function seedInitialData_(ss, clearExisting) {
+  if (clearExisting) {
+    Object.keys(DB_SCHEMAS).forEach(function (name) {
+      const sh = ss.getSheetByName(name);
+      if (sh && sh.getLastRow() > 1) {
+        sh.deleteRows(2, sh.getLastRow() - 1);
+      }
+    });
+  }
+
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  const seedBulk = function (sheetName, rows) {
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh || !rows.length) return;
+    const headers = DB_SCHEMAS[sheetName];
+    const matrix = rows.map(function (r) {
+      return headers.map(function (h) {
+        if (h === 'created_at' && !r[h]) return nowStr;
+        return r[h] !== undefined && r[h] !== null ? r[h] : '';
+      });
+    });
+    sh.getRange(sh.getLastRow() + 1, 1, matrix.length, headers.length).setValues(matrix);
+  };
+
+  // 1. 4 Role Akun Demo (Admin, Owner, Dokter, Kontraktor)
+  seedBulk('Users', [
+    {
+      id: 'USR-001',
+      nama: 'Admin Sistem OHSE',
+      email: 'admin@camcoal.co.id',
+      password_hash: hashPassword_('Admin2026!', 'salt_adm_01'),
+      salt: 'salt_adm_01',
+      role: 'Admin',
+      perusahaan: 'PT Cemerlang Asa Mandiri',
+      email_pjo: 'pjo.cam@camcoal.co.id',
+      departemen: 'ICT & OHSE',
+      jabatan: 'System Administrator',
+      phone: '0812-0000-0001',
+      status: 'Aktif'
+    },
+    {
+      id: 'USR-002',
+      nama: 'OHSE CAM (Owner)',
+      email: 'owner@camcoal.co.id',
+      password_hash: hashPassword_('Owner2026!', 'salt_own_02'),
+      salt: 'salt_own_02',
+      role: 'Owner',
+      perusahaan: 'PT Cemerlang Asa Mandiri',
+      email_pjo: 'ktt.cam@camcoal.co.id',
+      departemen: 'OHSE',
+      jabatan: 'OHSE Coordinator / Approver',
+      phone: '0812-0000-0002',
+      status: 'Aktif'
+    },
+    {
+      id: 'USR-003',
+      nama: 'dr. Hendra Wijaya',
+      email: 'dokter@camcoal.co.id',
+      password_hash: hashPassword_('Dokter2026!', 'salt_doc_03'),
+      salt: 'salt_doc_03',
+      role: 'Dokter',
+      perusahaan: 'PT Cemerlang Asa Mandiri',
+      email_pjo: 'ohse.cam@camcoal.co.id',
+      departemen: 'Klinik & Kesehatan Kerja',
+      jabatan: 'Dokter Perusahaan (HIPERKES)',
+      phone: '0812-0000-0003',
+      status: 'Aktif'
+    },
+    {
+      id: 'USR-004',
+      nama: 'Admin HSE Mitra Tambang',
+      email: 'kontraktor@camcoal.co.id',
+      password_hash: hashPassword_('Kontraktor2026!', 'salt_kon_04'),
+      salt: 'salt_kon_04',
+      role: 'Kontraktor',
+      perusahaan: 'PT Mitra Tambang Sejahtera',
+      email_pjo: 'pjo.mts@camcoal.co.id',
+      departemen: 'HSE Kontraktor',
+      jabatan: 'HSE Admin Pengajuan',
+      phone: '0812-0000-0004',
+      status: 'Aktif'
+    }
+  ]);
+
+  // 2. Perusahaan
+  seedBulk('Perusahaan', [
+    { id: 'CORP-01', nama: 'PT Cemerlang Asa Mandiri', kode: 'CAM', kategori: 'Owner / Pemegang IUP', pic: 'OHSE CAM (Owner)', status: 'Aktif' },
+    { id: 'CORP-02', nama: 'PT Mitra Tambang Sejahtera', kode: 'MTS', kategori: 'Kontraktor Mining', pic: 'Budi Santoso', status: 'Aktif' },
+    { id: 'CORP-03', nama: 'PT Kalimantan Hauling Mandiri', kode: 'KHM', kategori: 'Kontraktor Hauling', pic: 'Rudi Hartono', status: 'Aktif' },
+    { id: 'CORP-04', nama: 'PT Borneo Energi Perkasa', kode: 'BEP', kategori: 'Subkontraktor Fuel & Support', pic: 'Siti Rahma', status: 'Aktif' },
+    { id: 'CORP-05', nama: 'PT Nusantara Geoteknik Solusi', kode: 'NGS', kategori: 'Konsultan Geotek & Survei', pic: 'Andi Wijaya', status: 'Aktif' }
+  ]);
+
+  // 3. Master Unit
+  seedBulk('MasterUnit', [
+    { id: 'UNT-01', tipe_master: 'Unit Simper', nama_unit: 'Dump Truck (DT) 10 Roda', kode: 'DT-10', keterangan: 'Hauling Batubara' },
+    { id: 'UNT-02', tipe_master: 'Unit Simper', nama_unit: 'Excavator PC 200 / 300', kode: 'EX-300', keterangan: 'Loading & Pit' },
+    { id: 'UNT-03', tipe_master: 'Unit Simper', nama_unit: 'Light Vehicle (LV) 4x4', kode: 'LV-4X4', keterangan: 'Operasional Tambang' },
+    { id: 'UNT-04', tipe_master: 'Type Unit Simper', nama_unit: 'Hino 500 FM 260 JD', kode: 'HINO-500', keterangan: 'Tipe DT' },
+    { id: 'UNT-05', tipe_master: 'Type Unit Simper', nama_unit: 'Toyota Hilux Double Cabin 4x4', kode: 'HILUX-4X4', keterangan: 'Tipe LV' },
+    { id: 'UNT-06', tipe_master: 'Unit Commissioning', nama_unit: 'Dump Truck Hauling', kode: 'COMM-DT', keterangan: 'Wajib SPIP' },
+    { id: 'UNT-07', tipe_master: 'Unit Commissioning', nama_unit: 'Excavator Hydraulic', kode: 'COMM-EX', keterangan: 'Wajib SPIP' }
+  ]);
+
+  // 4. MCU (dengan alur Verifikasi Dokter -> Approval Owner)
+  seedBulk('MCU', [
+    {
+      id: 'MCU-001', no_registrasi: 'MCU/CAM/2026/001', tanggal_mcu: dateOffsetStr_(-20),
+      title: 'MCU Tahunan Batch 1 - Pit Utara', perusahaan: 'PT Cemerlang Asa Mandiri',
+      jumlah_manpower: '18', tanggal_expired: dateOffsetStr_(180), hasil: 'Fit to Work',
+      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: 'Hasil lab, EKG, & audiometri normal. Layak kerja penuh.',
+      verified_at: dateOffsetStr_(-19), status: 'Approve',
+      catatan: 'Disetujui OHSE Owner', creator: 'OHSE CAM (Owner)'
+    },
+    {
+      id: 'MCU-002', no_registrasi: 'MCU/MTS/2026/014', tanggal_mcu: dateOffsetStr_(-3),
+      title: 'MCU Operator DT & Excavator Shift 1', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '12', tanggal_expired: dateOffsetStr_(365), hasil: 'Menunggu Pemeriksaan',
+      status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
+      status: 'Menunggu Dokter', catatan: 'Diajukan kontraktor MTS untuk verifikasi dokter',
+      creator: 'Admin HSE Mitra Tambang'
+    },
+    {
+      id: 'MCU-003', no_registrasi: 'MCU/MTS/2026/018', tanggal_mcu: dateOffsetStr_(-2),
+      title: 'MCU Perpanjangan Mekanik Workshop', perusahaan: 'PT Mitra Tambang Sejahtera',
+      jumlah_manpower: '6', tanggal_expired: dateOffsetStr_(350), hasil: 'Fit with Note',
+      status_medis: 'Verified Medis', dokter_pemeriksa: 'dr. Hendra Wijaya',
+      catatan_dokter: '1 karyawan disarankan kontrol tekanan darah 3 bulan lagi.',
+      verified_at: dateOffsetStr_(-1), status: 'Menunggu Approval Owner',
+      catatan: 'Sudah diverifikasi dokter, menunggu approval Owner', creator: 'Admin HSE Mitra Tambang'
+    },
+    {
+      id: 'MCU-004', no_registrasi: 'MCU/KHM/2026/009', tanggal_mcu: dateOffsetStr_(-1),
+      title: 'MCU Karyawan Baru Hauling', perusahaan: 'PT Kalimantan Hauling Mandiri',
+      jumlah_manpower: '5', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
+      status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
+      status: 'Menunggu Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
+      creator: 'Rudi Hartono'
+    }
+  ]);
+
+  // 5. Manpower
+  seedBulk('Manpower', [
+    { id: 'MP-001', no_registrasi: 'REG-2026-001', nama: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'CAM-0101', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', departemen: 'OHSE', jabatan: 'Safety Inspector', tanggal_lahir: '1991-05-12', gol_darah: 'O', phone: '0812-5555-0101', emergency_contact: '0813-5555-0101', hasil_mcu: 'Fit to Work', status_mcu: 'Valid', expired_mcu: dateOffsetStr_(150), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Aktif site Loa Kulu', pelanggaran: '0' },
+    { id: 'MP-002', no_registrasi: 'REG-2026-002', nama: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MTS-0214', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', departemen: 'Produksi', jabatan: 'Operator Excavator', tanggal_lahir: '1988-08-15', gol_darah: 'A', phone: '0812-5555-0102', emergency_contact: '0813-5555-0102', hasil_mcu: 'Fit with Note', status_mcu: 'Kritis', expired_mcu: dateOffsetStr_(18), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Kontrol tekanan darah rutin', pelanggaran: '0' },
+    { id: 'MP-003', no_registrasi: 'REG-2026-003', nama: 'Hendra Saputra', nik: '6402012203930003', noid: 'KHM-0311', perusahaan: 'PT Kalimantan Hauling Mandiri', subcontractor: '-', departemen: 'Hauling', jabatan: 'Driver DT', tanggal_lahir: '1993-03-22', gol_darah: 'B', phone: '0812-5555-0103', emergency_contact: '0813-5555-0103', hasil_mcu: 'Fit to Work', status_mcu: 'Expired', expired_mcu: dateOffsetStr_(-10), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Wajib MCU ulang sebelum operasi', pelanggaran: '1' },
+    { id: 'MP-004', no_registrasi: 'REG-2026-004', nama: 'Rina Marlina', nik: '6402010511950004', noid: 'CAM-0108', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', departemen: 'Environment', jabatan: 'Enviro Officer', tanggal_lahir: '1995-11-05', gol_darah: 'AB', phone: '0812-5555-0104', emergency_contact: '0813-5555-0104', hasil_mcu: 'Fit to Work', status_mcu: 'Waspada', expired_mcu: dateOffsetStr_(45), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Monitoring kualitas air & limbah B3', pelanggaran: '0' },
+    { id: 'MP-005', no_registrasi: 'REG-2025-119', nama: 'Wahyu Pratama', nik: '6402011801900005', noid: 'MTS-0402', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', departemen: 'Maintenance', jabatan: 'Mekanik', tanggal_lahir: '1990-01-18', gol_darah: 'O', phone: '0812-5555-0105', emergency_contact: '0813-5555-0105', hasil_mcu: 'Unfit Temporary', status_mcu: 'Nonaktif', expired_mcu: '', aktif: 'Tidak aktif', status_pengajuan: 'Nonaktif', catatan: 'Resign per Q4', pelanggaran: '0' }
+  ]);
+
+  // 6. Induksi
+  seedBulk('Induksi', [
+    { id: 'IND-001', no_registrasi: 'IND/CAM/2026/011', tanggal: dateOffsetStr_(-25), title: 'Induksi Karyawan Baru & Kontraktor', perusahaan: 'PT Mitra Tambang Sejahtera', form_pengajuan: 'Induksi Umum', jumlah_peserta: '14', status: 'Approve', catatan: 'Selesai ujian induksi', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'IND-002', no_registrasi: 'IND/MTS/2026/019', tanggal: dateOffsetStr_(-3), title: 'Induksi Re-Entry Pasca Cuti', perusahaan: 'PT Mitra Tambang Sejahtera', form_pengajuan: 'Re-Induction', jumlah_peserta: '5', status: 'Open', catatan: 'Menunggu persetujuan Owner', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'IND-003', no_registrasi: 'IND/NGS/2026/022', tanggal: dateOffsetStr_(-1), title: 'Induksi Visitor & Survei Geoteknik', perusahaan: 'PT Nusantara Geoteknik Solusi', form_pengajuan: 'Induksi Visitor', jumlah_peserta: '3', status: 'Open', catatan: 'Jadwal lapangan besok', creator: 'OHSE CAM (Owner)' }
+  ]);
+
+  // 7. Mine Permit
+  seedBulk('MinePermit', [
+    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-60), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(150), status: 'Approve', catatan: 'Sinkron dari MCU', creator: 'OHSE CAM (Owner)' },
+    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-90), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(18), status: 'Approve', catatan: 'Segera perpanjang', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'MPM-003', no_registrasi: 'MP/MTS/2026/025', tanggal: dateOffsetStr_(-2), noid: 'MTS-0318', nama: 'Slamet Riyadi', nik: '6402012203930099', jabatan: 'Helper Produksi', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'B', phone: '0812-5555-0199', expired_date: dateOffsetStr_(340), status: 'Open', catatan: 'Pengajuan Mine Permit baru', creator: 'Admin HSE Mitra Tambang' }
+  ]);
+
+  // 8. SIMPER
+  seedBulk('Simper', [
+    { id: 'SMP-001', no_registrasi: 'SIMPER/CAM/2026/001', tanggal: dateOffsetStr_(-30), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', jenis_sim: 'SIM A', simpol: '9105-6402-001122', unit_authority: 'LV 4x4 (Full)', expired_date: dateOffsetStr_(140), nilai_p2h: '92', nilai_praktek: '90', status: 'Approve', jenis_pengajuan: 'Baru', remarks: 'Lulus DDT & Praktek', creator: 'OHSE CAM (Owner)' },
+    { id: 'SMP-002', no_registrasi: 'SIMPER/MTS/2026/008', tanggal: dateOffsetStr_(-12), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', jenis_sim: 'SIM BII Umum', simpol: '8808-6402-004411', unit_authority: 'Excavator PC 300', expired_date: dateOffsetStr_(25), nilai_p2h: '88', nilai_praktek: '86', status: 'Approve', jenis_pengajuan: 'Perpanjangan', remarks: 'Siap cetak kartu', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'SMP-003', no_registrasi: 'SIMPER/MTS/2026/015', tanggal: dateOffsetStr_(-2), noid: 'MTS-0318', nama: 'Slamet Riyadi', nik: '6402012203930099', jabatan: 'Operator DT', departemen: 'Hauling', perusahaan: 'PT Mitra Tambang Sejahtera', jenis_sim: 'SIM BII Umum', simpol: '9303-6402-009911', unit_authority: 'DT 10 Roda Hino 500', expired_date: dateOffsetStr_(200), nilai_p2h: '85', nilai_praktek: '84', status: 'Open', jenis_pengajuan: 'Penambahan', remarks: 'Menunggu approval Owner', creator: 'Admin HSE Mitra Tambang' }
+  ]);
+
+  // 9. Authority
+  seedBulk('Authority', [
+    { id: 'AUT-001', no_registrasi: 'AUTH/CAM/2026/001', tanggal: dateOffsetStr_(-100), noid: 'CAM-0101', nama: 'Ahmad Fauzi', jabatan: 'Safety Inspector', perusahaan: 'PT Cemerlang Asa Mandiri', klasifikasi: 'Pengawas Operasional Pertama (POP)', sertifikasi: 'Sertifikat POP BNSP', expired_date: dateOffsetStr_(210), status: 'Approve', remarks: 'Berlaku nasional', creator: 'OHSE CAM (Owner)' },
+    { id: 'AUT-002', no_registrasi: 'AUTH/MTS/2026/004', tanggal: dateOffsetStr_(-200), noid: 'MTS-0214', nama: 'Dedi Kurniawan', jabatan: 'Operator Excavator', perusahaan: 'PT Mitra Tambang Sejahtera', klasifikasi: 'LOTO & Working at Height', sertifikasi: 'Sertifikat LOTO Internal', expired_date: dateOffsetStr_(20), status: 'Approve', remarks: 'Jadwalkan refreshment', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'AUT-003', no_registrasi: 'AUTH/BEP/2025/012', tanggal: dateOffsetStr_(-360), noid: 'BEP-0402', nama: 'Wahyu Pratama', jabatan: 'Mekanik', perusahaan: 'PT Borneo Energi Perkasa', klasifikasi: 'Welder / Hot Work', sertifikasi: 'Sertifikat Welder 3G', expired_date: dateOffsetStr_(-8), status: 'Open', remarks: 'Expired - perlu re-sertifikasi', creator: 'OHSE CAM (Owner)' }
+  ]);
+
+  // 10. Hazard Report
+  seedBulk('Hazard', [
+    { id: 'HZD-001', no_hazard: 'HZD/2026/12/001', tanggal: dateOffsetStr_(-5), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Hauling Road KM 4', perusahaan: 'PT Kalimantan Hauling Mandiri', pelapor: 'Ahmad Fauzi', terlapor: 'Divisi Road Maintenance', level_resiko: 'Level Tinggi', deskripsi: 'Tanggul pengaman (bund wall) sisi kanan jalan hauling tergerus hujan sepanjang 15 meter.', rekomendasi: 'Perbaikan segera bund wall sesuai standar tinggi >= 1/2 diameter ban terbesar.', tindakan_perbaikan: 'Sedang pengerjaan dozer & pemasangan barricade cone.', next_approve: 'OHSE Owner', status: 'Terbuka' },
+    { id: 'HZD-002', no_hazard: 'HZD/2026/12/002', tanggal: dateOffsetStr_(-10), kategori_bahaya: 'Unsafe_Action', lokasi: 'Workshop MTS', perusahaan: 'PT Mitra Tambang Sejahtera', pelapor: 'Admin HSE Mitra Tambang', terlapor: 'Tim Mekanik Shift 1', level_resiko: 'Level Sedang', deskripsi: 'Pekerja menggerinda tanpa face shield lengkap.', rekomendasi: 'Hentikan sementara, coaching APD wajib, sediakan face shield cadangan.', tindakan_perbaikan: 'Coaching selesai & APD lengkap sudah digunakan.', next_approve: 'Closed', status: 'Ditutup' },
+    { id: 'HZD-003', no_hazard: 'HZD/2026/12/003', tanggal: dateOffsetStr_(-2), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Stock Rom', perusahaan: 'PT Cemerlang Asa Mandiri', pelapor: 'Dedi Kurniawan', terlapor: 'Produksi ROM', level_resiko: 'Level Rendah', deskripsi: 'Rambu batas kecepatan 20 km/jam pudar terkena debu.', rekomendasi: 'Bersihkan atau ganti stiker reflektif rambu.', tindakan_perbaikan: 'Rambu baru sudah dipasang.', next_approve: 'Closed', status: 'Ditutup' }
+  ]);
+
+  // 11. Inspeksi
+  seedBulk('Inspeksi', [
+    { id: 'INS-001', no_inspeksi: 'INSP/2026/12/01', tanggal: dateOffsetStr_(-7), jenis_inspeksi: 'Inspeksi Tambang', lokasi: 'Pit Utara Blok B', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', inspektur: 'Ahmad Fauzi', temuan: 'Terdapat genangan air di front loading yang mengurangi jarak pandang.', tindakan_perbaikan: 'Pemasangan pompa dewatering tambahan.', batas_waktu: dateOffsetStr_(3), pic: 'Budi Santoso', status: 'Terbuka' },
+    { id: 'INS-002', no_inspeksi: 'INSP/2026/12/02', tanggal: dateOffsetStr_(-15), jenis_inspeksi: 'Hauling Road', lokasi: 'KM 2 - KM 8', departemen: 'Hauling', perusahaan: 'PT Kalimantan Hauling Mandiri', inspektur: 'OHSE CAM', temuan: 'Beberapa lampu penerangan simpang KM 5 redup.', tindakan_perbaikan: 'Penggantian 3 unit lampu LED solar cell selesai.', batas_waktu: dateOffsetStr_(-2), pic: 'Rudi Hartono', status: 'Ditutup' },
+    { id: 'INS-003', no_inspeksi: 'INSP/2026/12/03', tanggal: dateOffsetStr_(-12), jenis_inspeksi: 'Setling Pond', lokasi: 'SP-02 Outlet', departemen: 'Environment', perusahaan: 'PT Cemerlang Asa Mandiri', inspektur: 'Rina Marlina', temuan: 'Sedimen kompartemen 1 mendekati batas pengerukan.', tindakan_perbaikan: 'Jadwalkan excavator long arm.', batas_waktu: dateOffsetStr_(-3), pic: 'Enviro Team', status: 'Terbuka' }
+  ]);
+
+  // 12. SPIP
+  seedBulk('SPIP', [
+    { id: 'SPP-001', no_lambung: 'DT-KHM-012', tanggal: dateOffsetStr_(-40), unit: 'Dump Truck Hauling', type_unit: 'Hino 500 FM 260 JD', perusahaan: 'PT Kalimantan Hauling Mandiri', expired_date: dateOffsetStr_(110), kondisi: 'Layak Operasi', comm_mhu: 'Lulus', comm_con: 'Lulus', aktif: 'Aktif', status: 'Approve', catatan: 'Stiker commissioning terpasang', creator: 'OHSE CAM (Owner)' },
+    { id: 'SPP-002', no_lambung: 'EX-MTS-005', tanggal: dateOffsetStr_(-15), unit: 'Excavator Hydraulic', type_unit: 'Komatsu PC300-8', perusahaan: 'PT Mitra Tambang Sejahtera', expired_date: dateOffsetStr_(21), kondisi: 'Layak dengan Catatan', comm_mhu: 'Proses', comm_con: 'Lulus', aktif: 'Aktif', status: 'Proses', catatan: 'Perbaikan alarm mundur', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'SPP-003', no_lambung: 'LV-CAM-003', tanggal: dateOffsetStr_(-200), unit: 'Light Vehicle 4x4', type_unit: 'Toyota Hilux DC', perusahaan: 'PT Cemerlang Asa Mandiri', expired_date: dateOffsetStr_(-4), kondisi: 'Perlu Re-Commissioning', comm_mhu: 'Expired', comm_con: 'Expired', aktif: 'Aktif', status: 'Approve', catatan: 'Jadwal inspeksi ulang', creator: 'OHSE CAM (Owner)' }
+  ]);
+
+  // 13. Uji Kelayakan
+  seedBulk('UjiKelayakan', [
+    { id: 'UJI-001', no_registrasi: 'UJI/CAM/2026/001', unit: 'Mobile Crane 25T', type_merk: 'Tadano GR-250N', perusahaan: 'PT Mitra Tambang Sejahtera', tanggal_inspeksi: dateOffsetStr_(-35), expired_date: dateOffsetStr_(330), pemeriksa: 'PJK3 Independen', status: 'Approve', remarks: 'Sertifikat layak operasi terbit', creator: 'Admin HSE Mitra Tambang' },
+    { id: 'UJI-002', no_registrasi: 'UJI/BEP/2026/004', unit: 'Fuel Truck 10KL', type_merk: 'Mitsubishi Fuso', perusahaan: 'PT Borneo Energi Perkasa', tanggal_inspeksi: dateOffsetStr_(-10), expired_date: dateOffsetStr_(28), pemeriksa: 'Tim Teknis OHSE', status: 'Open', remarks: 'Verifikasi grounding cable', creator: 'OHSE CAM (Owner)' }
+  ]);
+
+  // 14. Katalog Perilaku
+  seedBulk('KatalogPerilaku', [
+    { id: 'KP-01', kode: 'BBS-01', kategori: 'APD & Kesiapan Kerja', perilaku_aman: 'Menggunakan APD wajib sesuai area (helm, sepatu safety, rompi reflektif, kacamata)', contoh_berisiko: 'Tidak memakai kacamata safety saat berdebu atau menggerinda', keparahan: 'Sedang', aktivitas: 'Workshop / Perawatan', golden_rule: 'Ya', aktif: 'Aktif' },
+    { id: 'KP-02', kode: 'BBS-02', kategori: 'Pengoperasian Kendaraan', perilaku_aman: 'Mematuhi batas kecepatan, sabuk pengaman terpasang, lampu menyala', contoh_berisiko: 'Overspeed di jalan hauling atau tidak memakai seatbelt', keparahan: 'Ekstrem', aktivitas: 'Hauling', golden_rule: 'Ya', aktif: 'Aktif' },
+    { id: 'KP-03', kode: 'BBS-03', kategori: 'Isolasi Energi (LOTO)', perilaku_aman: 'Memasang gembok & tag LOTO pribadi sebelum perawatan unit', contoh_berisiko: 'Memperbaiki unit tanpa isolasi sumber energi', keparahan: 'Ekstrem', aktivitas: 'Workshop / Perawatan', golden_rule: 'Ya', aktif: 'Aktif' },
+    { id: 'KP-04', kode: 'BBS-04', kategori: 'Pengangkatan (Lifting)', perilaku_aman: 'Tidak berada di bawah beban menggantung & menggunakan tag line', contoh_berisiko: 'Berdiri di line of fire saat lifting', keparahan: 'Tinggi', aktivitas: 'Pengangkatan', golden_rule: 'Ya', aktif: 'Aktif' }
+  ]);
+
+  // 15. Safe Behaviour
+  seedBulk('SafeBehaviour', [
+    { id: 'BBS-001', no_kartu: 'BBS/2026/12/001', waktu_observasi: dateOffsetStr_(-4) + ' 09:30', lokasi: 'Hauling Road KM 3', perusahaan: 'PT Kalimantan Hauling Mandiri', aktivitas: 'Hauling', jumlah_orang: '4', menit_amati: '20', observer: 'Ahmad Fauzi', anonim: 'Anonim', aman_count: '5', risiko_count: '1', persen_aman: '83', iko: '83', perilaku_dipuji: 'Driver melakukan P2H lengkap dan jaga jarak aman.', diskusi: 'Pengingat komunikasi radio channel hauling saat tikungan.', kesepakatan: 'Konsisten panggil radio di titik blind spot.', stop_work: 'Tidak', status: 'Divalidasi', tindakan_judul: 'Refreshment komunikasi radio blind spot', tindakan_tingkat: 'Sedang', tindakan_pic: 'Rudi Hartono', tindakan_batas: dateOffsetStr_(10), tindakan_status: 'Terbuka' },
+    { id: 'BBS-002', no_kartu: 'BBS/2026/12/002', waktu_observasi: dateOffsetStr_(-1) + ' 14:15', lokasi: 'Pit Utara Front 2', perusahaan: 'PT Mitra Tambang Sejahtera', aktivitas: 'Loading', jumlah_orang: '3', menit_amati: '15', observer: 'OHSE CAM (Owner)', anonim: 'Dengan nama', aman_count: '6', risiko_count: '0', persen_aman: '100', iko: '100', perilaku_dipuji: 'Koordinasi klakson excavator dan DT sangat disiplin.', diskusi: 'Pertahankan komunikasi 2 arah dan posisi parkir aman.', kesepakatan: 'Dijadikan best practice P5M shift berikutnya.', stop_work: 'Tidak', status: 'Menunggu validasi', tindakan_judul: '', tindakan_tingkat: 'Rendah', tindakan_pic: '', tindakan_batas: '', tindakan_status: 'Selesai' }
+  ]);
+
+  // 16. PTW
+  seedBulk('PTW', [
+    { id: 'PTW-001', nomor_izin: 'PTW/HW/2026/001', kode_jenis: 'HW', nama_jenis: 'Hot Work (Pekerjaan Panas)', perusahaan: 'PT Mitra Tambang Sejahtera', nama_pemohon: 'Budi Santoso', jabatan: 'Workshop Supervisor', pengawas: 'Dedi Kurniawan', lokasi: 'Bay 2 Workshop MTS', jumlah_pekerja: '3', deskripsi: 'Pengelasan bucket excavator PC 300.', tgl_mulai: dateOffsetStr_(0), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(1), jam_selesai: '17:00', tgl_fit_to_work: dateOffsetStr_(0), peralatan_json: '[{"nama":"Mesin Las Inverter 400A","bukti":"Layak"}]', potensi_bahaya: 'Percikan api, kebakaran, asap pengelasan.', apd: 'Welding helmet, apron kulit, sarung tangan las, sepatu safety.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Berlangsung', catatan_approval: 'Disahkan KTT' },
+    { id: 'PTW-002', nomor_izin: 'PTW/WH/2026/002', kode_jenis: 'WH', nama_jenis: 'Working at Height (>1.8 m)', perusahaan: 'PT Mitra Tambang Sejahtera', nama_pemohon: 'Admin HSE Mitra Tambang', jabatan: 'HSE Admin', pengawas: 'Budi Santoso', lokasi: 'Crusher Conveyor Tower', jumlah_pekerja: '4', deskripsi: 'Penggantian roller conveyor elevasi 6 meter.', tgl_mulai: dateOffsetStr_(2), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(2), jam_selesai: '16:00', tgl_fit_to_work: dateOffsetStr_(1), peralatan_json: '[{"nama":"Full Body Harness Double Lanyard","bukti":"Terinspeksi"}]', potensi_bahaya: 'Jatuh dari ketinggian, benda jatuh.', apd: 'Full body harness, helm chinstrap, barikade area bawah.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Diajukan', catatan_approval: 'Menunggu verifikasi Owner OHSE' }
+  ]);
+
+  // 17. CTMS
+  seedBulk('CTMS', [
+    { id: 'CTM-001', kategori: 'SOP', no_dokumen: 'CAM-OHSE-SOP-001', nama_dokumen: 'SOP Pengelolaan Mine Permit & SIMPER', revisi: '3', tgl_persetujuan: '2026-01-15', tanggal_terbit: '2026-01-20', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Berlaku untuk seluruh site', creator: 'OHSE CAM (Owner)' },
+    { id: 'CTM-002', kategori: 'Kebijakan', no_dokumen: 'CAM-POL-001', nama_dokumen: 'Kebijakan K3 & Lingkungan Hidup', revisi: '2', tgl_persetujuan: '2026-01-05', tanggal_terbit: '2026-01-10', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Ditandatangani Direktur Utama & KTT', creator: 'OHSE CAM (Owner)' },
+    { id: 'CTM-003', kategori: 'Manual', no_dokumen: 'CAM-SMKP-MAN-01', nama_dokumen: 'Manual Sistem Manajemen Keselamatan Pertambangan', revisi: '1', tgl_persetujuan: '2026-02-01', tanggal_terbit: '2026-02-05', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Acuan Kepdirjen 185.K/2019', creator: 'OHSE CAM (Owner)' },
+    { id: 'CTM-004', kategori: 'WI', no_dokumen: 'CAM-OHSE-WI-012', nama_dokumen: 'Instruksi Kerja Isolasi & LOTO', revisi: '2', tgl_persetujuan: '2026-03-10', tanggal_terbit: '2026-03-15', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Wajib saat perawatan alat berat', creator: 'OHSE CAM (Owner)' },
+    { id: 'CTM-005', kategori: 'Forms', no_dokumen: 'CAM-OHSE-FRM-008', nama_dokumen: 'Formulir Inspeksi P2H Harian', revisi: '4', tgl_persetujuan: '2026-04-01', tanggal_terbit: '2026-04-02', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Versi digital tersedia', creator: 'OHSE CAM (Owner)' },
+    { id: 'CTM-006', kategori: 'Distribusi Doc', no_dokumen: 'CAM-DIST-2026-01', nama_dokumen: 'Distribusi Prosedur Tanggap Darurat', revisi: '1', tgl_persetujuan: '2026-05-01', tanggal_terbit: '2026-05-03', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Didistribusikan ke semua PJO', creator: 'OHSE CAM (Owner)' }
+  ]);
+
+  // 18. Legal Permit
+  seedBulk('LegalPermit', [
+    { id: 'LEG-001', nomor_izin: '503/IUP-OP/2021/CAM', perihal: 'Izin Usaha Pertambangan Operasi Produksi', tipe_permit: 'PERIZINAN DASAR', kategori: 'Data Pokok Perusahaan', instansi_pemberi: 'Kementerian ESDM / BKPM', tgl_sah: '2021-06-10', tgl_exp: '2031-06-10', status: 'Aktif', keterangan: 'Berlaku 10 tahun', file_url: '' },
+    { id: 'LEG-002', nomor_izin: '660/TPS-LB3/2024/018', perihal: 'Rincian Teknis Penyimpanan Limbah B3', tipe_permit: 'IZIN LINGKUNGAN', kategori: 'LB3', instansi_pemberi: 'DLH Kutai Kartanegara', tgl_sah: '2024-02-12', tgl_exp: dateOffsetStr_(40), status: 'Waspada', keterangan: 'Siapkan evaluasi perpanjangan', file_url: '' }
+  ]);
+
+  // 19. Kepatuhan
+  seedBulk('Kepatuhan', [
+    { id: 'KEP-001', kode_register: 'REG-S-001', aspek: 'Safety', jenis: 'Keputusan Dirjen', nomor_peraturan: 'Kepdirjen Minerba 185.K/37.04/DJB/2019', judul: 'Petunjuk Teknis Pelaksanaan Keselamatan Pertambangan dan Pelaksanaan, Penilaian, dan Pelaporan SMKP Minerba', tanggal_terbit: '2019-07-11', instansi: 'Ditjen Minerba ESDM', perusahaan: 'Berlaku umum', tahun_evaluasi: '2026', ruang_lingkup: 'Seluruh operasi pertambangan & kontraktor', rangkuman: 'Mengatur teknis KP, KO, serta 7 elemen SMKP Minerba.', pemenuhan: 'Comply' },
+    { id: 'KEP-002', kode_register: 'REG-E-004', aspek: 'Enviro', jenis: 'Peraturan Pemerintah', nomor_peraturan: 'PP No. 22 Tahun 2021', judul: 'Penyelenggaraan Perlindungan dan Pengelolaan Lingkungan Hidup', tanggal_terbit: '2021-02-02', instansi: 'Pemerintah RI', perusahaan: 'Berlaku umum', tahun_evaluasi: '2026', ruang_lingkup: 'Air limbah, emisi udara, pengelolaan LB3', rangkuman: 'Baku mutu lingkungan dan persetujuan teknis.', pemenuhan: 'Pemenuhan tipis' }
+  ]);
+
+  // 20. Audit
+  seedBulk('Audit', [
+    { id: 'AUD-001', modul_audit: 'Audit Lingkungan', periode: '2026', perusahaan: 'PT Cemerlang Asa Mandiri', judul: 'Audit Ketaatan Lingkungan Semester II', tahapan: 'Evaluasi', nilai_total: '92', peringkat: 'HIJAU', temuan_open: '1', temuan_closed: '11', kelengkapan: '95%', auditor: 'Tim Audit Enviro', status: 'Selesai', catatan: 'Memenuhi baku mutu air limbah & LB3' },
+    { id: 'AUD-002', modul_audit: 'Audit SMKP', periode: '2026', perusahaan: 'PT Cemerlang Asa Mandiri', judul: 'Audit Internal SMKP Minerba 7 Elemen', tahapan: 'Pelaporan', nilai_total: '84.5%', peringkat: 'Perak', temuan_open: '3', temuan_closed: '14', kelengkapan: '92%', auditor: 'Auditor SMKP Internal', status: 'Tindak Lanjut', catatan: 'Tindak lanjut minor pada Elemen 4' },
+    { id: 'AUD-003', modul_audit: 'PTPKKP', periode: '2026', perusahaan: 'PT Mitra Tambang Sejahtera', judul: 'Penilaian Tingkat Penerapan KKP', tahapan: 'Verifikasi', nilai_total: '78.2%', peringkat: 'Proaktif', temuan_open: '2', temuan_closed: '9', kelengkapan: '88%', auditor: 'OHSE CAM (Owner)', status: 'Selesai', catatan: '4 indikator & 24 parameter dinilai' }
+  ]);
+
+  // 21. Kuis Live
+  seedBulk('KuisLive', [
+    { id: 'KUI-001', judul: 'Kuis Golden Rules & Keselamatan Hauling', topik: 'Safety Campaign Q4', jumlah_soal: '10', mode: 'Lomba 3 Babak', kode_sesi: 'CAM-8821', peserta_count: '42', status: 'Aktif' },
+    { id: 'KUI-002', judul: 'Kuis Dasar SMKP Minerba', topik: 'Induksi & Refreshment', jumlah_soal: '15', mode: 'Kuis Demo', kode_sesi: 'CAM-4410', peserta_count: '28', status: 'Draft' }
+  ]);
+
+  // 22. Campaign
+  seedBulk('Campaign', [
+    { id: 'CMP-001', tipe: 'Content', judul: 'Kampanye Anti Fatigue & Jam Tidur Cukup', penulis: 'OHSE CAM (Owner)', deskripsi: 'Pastikan tidur minimal 6-7 jam sebelum shift hauling dan laporkan jika mengantuk.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-6) },
+    { id: 'CMP-002', tipe: 'Article', judul: 'Pentingnya P2H Sebelum Mengoperasikan Unit Tambang', penulis: 'Tim OHSE PT CAM', deskripsi: 'Pemeriksaan Perawatan Harian (P2H) mendeteksi dini potensi kerusakan rem, ban, dan sistem kemudi sebelum masuk jalan tambang.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-3) }
+  ]);
+
+  // 23. Aktivitas
+  seedBulk('Aktivitas', [
+    { id: 'AKT-001', tipe: 'Field Break', nama: 'OHSE CAM (Owner)', judul: 'Update Kondisi Jalan Hauling Pasca Hujan', tgl_mulai: dateOffsetStr_(0), tgl_selesai: dateOffsetStr_(0), jumlah_hari: '1', keterangan: 'Slippery di KM 4-6, seluruh unit harap kurangi kecepatan maksimal 30 km/jam.', pelapor: 'Ahmad Fauzi', status: 'Belum Dibaca', tindak_lanjut: 'Penebaran agregat oleh Road Maintenance' },
+    { id: 'AKT-002', tipe: 'Cuti Tahunan', nama: 'Dedi Kurniawan', judul: 'Pengajuan Cuti Roster Reguler', tgl_mulai: dateOffsetStr_(7), tgl_selesai: dateOffsetStr_(14), jumlah_hari: '7', keterangan: 'Cuti lapangan periode Q4', pelapor: 'Dedi Kurniawan', status: 'Menunggu Approval', tindak_lanjut: 'Review PJO & OHSE' }
+  ]);
+
+  // 24. Audit Log
+  seedBulk('AuditLog', [
+    { id: 'LOG-001', waktu: nowStr, user_email: 'system', user_role: 'System', modul: 'Administrasi Sistem', aksi: 'INIT_DB', ringkasan: "Inisialisasi database 25 tabel & 4 role akun (Admin, Owner, Dokter, Kontraktor)" },
+    { id: 'LOG-002', waktu: nowStr, user_email: 'kontraktor@camcoal.co.id', user_role: 'Kontraktor', modul: 'MCU', aksi: 'CREATE', ringkasan: 'Pengajuan MCU/MTS/2026/014 menunggu verifikasi dokter' },
+    { id: 'LOG-003', waktu: nowStr, user_email: 'dokter@camcoal.co.id', user_role: 'Dokter', modul: 'MCU', aksi: 'DOCTOR_VERIFY', ringkasan: 'Verifikasi medis MCU/MTS/2026/018 -> Fit with Note (Verified Medis)' }
+  ]);
+}
+
+
+/**
+ * ============================================================================
+ * D'BEST — Autentikasi, Captcha, Session & 4-Role RBAC Guard
+ * File: Auth.gs
+ * ============================================================================
+ * Role yang didukung:
+ *  - Admin      : Pengaturan Nama & Logo, Log Aktivitas, Administrasi Sistem,
+ *                 Manajemen Akun, Edit Profile, F.A.Q, Contact, + akses penuh.
+ *  - Owner      : Input data operasional OHSE & Approval pengajuan semua perusahaan.
+ *  - Dokter     : Verifikasi hasil Medical Check Up (MCU) & status medis Manpower.
+ *  - Kontraktor : Terbatas hanya pada pengelolaan pengajuan milik perusahaannya.
+ */
+
+const AUTH_SESSION_TTL_SEC = 21600; // 6 jam
+
+/**
+ * Normalisasi role agar kompatibel dengan data lama ("Administrator" -> "Admin", "User" -> "Kontraktor")
+ */
+function normalizeRole_(role) {
+  const r = String(role || '').trim().toLowerCase();
+  if (r === 'admin' || r === 'administrator') return 'Admin';
+  if (r === 'owner' || r === 'ohse') return 'Owner';
+  if (r === 'dokter' || r === 'doctor') return 'Dokter';
+  return 'Kontraktor';
+}
+
+function hashPassword_(plainText, salt) {
+  const raw = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(salt || '') + '::' + String(plainText || ''),
+    Utilities.Charset.UTF_8
+  );
+  return raw.map(function (b) {
+    const v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
+function apiGenerateCaptcha() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  const captchaId = Utilities.getUuid();
+  CacheService.getScriptCache().put('CAP_' + captchaId, code, 300);
+  return { captchaId: captchaId, code: code };
+}
+
+function apiLogin(payload) {
+  ensureSchema(getSpreadsheet());
+  const usersCheck = dbReadAll('Users');
+  if (usersCheck.length === 0) {
+    setupDatabase(false);
+  }
+
+  const email = String((payload && payload.email) || '').trim().toLowerCase();
+  const password = String((payload && payload.password) || '');
+  const captchaId = String((payload && payload.captchaId) || '');
+  const captchaInput = String((payload && payload.captchaCode) || '').trim().toUpperCase();
+
+  if (!email || !password) {
+    return { success: false, message: 'Email dan kata sandi wajib diisi.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const expectedCaptcha = cache.get('CAP_' + captchaId);
+  cache.remove('CAP_' + captchaId);
+  if (!expectedCaptcha || expectedCaptcha !== captchaInput) {
+    return { success: false, message: 'Kode captcha tidak sesuai atau sudah kedaluwarsa.' };
+  }
+
+  const users = dbReadAll('Users');
+  const found = users.find(function (u) {
+    return String(u.email).trim().toLowerCase() === email;
+  });
+
+  if (!found) {
+    return { success: false, message: 'Akun email tidak terdaftar di sistem.' };
+  }
+  if (String(found.status).toLowerCase() !== 'aktif') {
+    return { success: false, message: 'Akun Anda belum aktif. Hubungi Administrator.' };
+  }
+
+  const computedHash = hashPassword_(password, found.salt);
+  if (computedHash !== found.password_hash) {
+    return { success: false, message: 'Kata sandi salah. Silakan periksa kembali.' };
+  }
+
+  const role = normalizeRole_(found.role);
+  const token = Utilities.getUuid();
+  const sessionUser = {
+    id: found.id,
+    nama: found.nama,
+    email: found.email,
+    role: role,
+    perusahaan: found.perusahaan,
+    departemen: found.departemen,
+    jabatan: found.jabatan,
+    phone: found.phone,
+    email_pjo: found.email_pjo
+  };
+  cache.put('SES_' + token, JSON.stringify(sessionUser), AUTH_SESSION_TTL_SEC);
+  writeAuditLog(found.email, role, 'Auth', 'LOGIN', 'Login berhasil (' + role + ')');
+
+  return {
+    success: true,
+    token: token,
+    user: sessionUser
+  };
+}
+
+function requireSession_(token) {
+  if (!token) {
+    throw new Error('AUTH_EXPIRED: Sesi tidak ditemukan. Silakan login kembali.');
+  }
+  const raw = CacheService.getScriptCache().get('SES_' + token);
+  if (!raw) {
+    throw new Error('AUTH_EXPIRED: Sesi Anda telah berakhir. Silakan login kembali.');
+  }
+  const user = JSON.parse(raw);
+  user.role = normalizeRole_(user.role);
+  return user;
+}
+
+function requireRoles_(token, allowedRoles) {
+  const user = requireSession_(token);
+  if (allowedRoles.indexOf(user.role) === -1) {
+    throw new Error('AKSES DITOLAK: Fitur ini hanya dapat diakses oleh role ' + allowedRoles.join(' / ') + '.');
+  }
+  return user;
+}
+
+function apiCheckSession(token) {
+  if (!token) return { authenticated: false };
+  const raw = CacheService.getScriptCache().get('SES_' + token);
+  if (!raw) return { authenticated: false };
+  const u = JSON.parse(raw);
+  u.role = normalizeRole_(u.role);
+  return { authenticated: true, user: u };
+}
+
+function apiLogout(token) {
+  if (token) {
+    const cache = CacheService.getScriptCache();
+    const raw = cache.get('SES_' + token);
+    if (raw) {
+      try {
+        const u = JSON.parse(raw);
+        writeAuditLog(u.email, u.role, 'Auth', 'LOGOUT', 'Pengguna keluar dari sistem');
+      } catch (e) {}
+    }
+    cache.remove('SES_' + token);
+  }
+  return { success: true };
+}
+
+/**
+ * Tambah akun pengguna baru (KHUSUS ROLE ADMIN)
+ */
+function apiCreateUser(token, data) {
+  const actor = requireRoles_(token, ['Admin']);
+  const users = dbReadAll('Users');
+  const email = String(data.email || '').trim().toLowerCase();
+  if (!email || !data.nama) {
+    throw new Error('Nama akun dan email wajib diisi.');
+  }
+  if (users.some(function (u) { return String(u.email).toLowerCase() === email; })) {
+    throw new Error('Email sudah terdaftar: ' + email);
+  }
+  const salt = Utilities.getUuid().substring(0, 12);
+  const plainPass = String(data.password || 'Dbest2026!');
+  const cleanRole = normalizeRole_(data.role || 'Kontraktor');
+  const rec = dbInsert('Users', {
+    nama: data.nama,
+    email: email,
+    password_hash: hashPassword_(plainPass, salt),
+    salt: salt,
+    role: cleanRole,
+    perusahaan: data.perusahaan || 'PT Cemerlang Asa Mandiri',
+    email_pjo: data.email_pjo || '',
+    departemen: data.departemen || 'OHSE',
+    jabatan: data.jabatan || '',
+    phone: data.phone || '',
+    status: data.status || 'Aktif'
+  });
+  writeAuditLog(actor.email, actor.role, 'Master Account', 'CREATE', 'Menambah akun ' + email + ' (' + cleanRole + ')');
+  delete rec.password_hash;
+  delete rec.salt;
+  return { success: true, record: rec };
+}
+
+/**
+ * Update profil (KHUSUS ROLE ADMIN sesuai aturan akses)
+ */
+function apiUpdateProfile(token, payload) {
+  const actor = requireRoles_(token, ['Admin']);
+  const updates = {
+    nama: payload.nama || actor.nama,
+    departemen: payload.departemen || actor.departemen,
+    jabatan: payload.jabatan || actor.jabatan,
+    phone: payload.phone || actor.phone,
+    email_pjo: payload.email_pjo || actor.email_pjo
+  };
+  const updated = dbUpdate('Users', actor.id, updates);
+  const sessionUser = Object.assign({}, actor, updates);
+  CacheService.getScriptCache().put('SES_' + token, JSON.stringify(sessionUser), AUTH_SESSION_TTL_SEC);
+  writeAuditLog(actor.email, actor.role, 'Profile', 'UPDATE', 'Memperbarui profil Admin');
+  return { success: true, user: sessionUser, updatedId: updated.id };
+}
+
+/**
+ * Ubah password (KHUSUS ROLE ADMIN di halaman Profile)
+ */
+function apiChangePassword(token, payload) {
+  const actor = requireRoles_(token, ['Admin']);
+  const users = dbReadAll('Users');
+  const me = users.find(function (u) { return u.id === actor.id; });
+  if (!me) throw new Error('Akun tidak ditemukan.');
+
+  const oldHash = hashPassword_(payload.oldPassword, me.salt);
+  if (oldHash !== me.password_hash) {
+    return { success: false, message: 'Kata sandi lama tidak sesuai.' };
+  }
+  if (!payload.newPassword || String(payload.newPassword).length < 6) {
+    return { success: false, message: 'Kata sandi baru minimal 6 karakter.' };
+  }
+  const newSalt = Utilities.getUuid().substring(0, 12);
+  dbUpdate('Users', actor.id, {
+    salt: newSalt,
+    password_hash: hashPassword_(payload.newPassword, newSalt)
+  });
+  writeAuditLog(actor.email, actor.role, 'Profile', 'CHANGE_PASSWORD', 'Kata sandi Admin diperbarui');
+  return { success: true, message: 'Kata sandi berhasil diubah.' };
+}
+
+
+/**
+ * ============================================================================
+ * OHSE Portal (D'BEST White-Label) — Google Apps Script JSON API Backend
+ * File: backend-gas/Code.gs
+ * ============================================================================
+ * Berfungsi sebagai backend API murni (JSON) yang dipanggil oleh Frontend Vercel
+ * melalui Vercel Serverless Proxy (/api/gas).
+ *
+ * Cara Deploy di Google Apps Script:
+ * 1. Salin appsscript.json, Code.gs, Database.gs, dan Auth.gs ke script.google.com
+ * 2. Jalankan fungsi setupDatabase() di Database.gs satu kali
+ * 3. Deploy -> New deployment -> Web app:
+ *    - Execute as: Me
+ *    - Who has access: Anyone
+ * 4. Salin Web App URL (https://script.google.com/macros/s/.../exec)
+ *    ke Environment Variable `GAS_WEBAPP_URL` di Vercel.
+ */
+
+const CONTRACTOR_ALLOWED_SHEETS = [
+  'MCU', 'Manpower', 'Induksi', 'MinePermit', 'Simper', 'Authority',
+  'Hazard', 'SPIP', 'UjiKelayakan', 'PTW'
+];
+
+const DOCTOR_ALLOWED_SHEETS = ['MCU', 'Manpower'];
+const ADMIN_ONLY_SHEETS = ['AppSettings', 'Users', 'AuditLog'];
+
+/**
+ * Helper mengembalikan respons JSON murni
+ */
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * GET endpoint — digunakan untuk health check & mengambil konfigurasi publik
+ * Contoh:
+ *   GET <GAS_WEBAPP_URL>                -> health check
+ *   GET <GAS_WEBAPP_URL>?action=public  -> konfigurasi Landing Page + statistik publik
+ */
+function doGet(e) {
+  try {
+    const action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : 'health';
+    if (action === 'public' || action === 'publicConfig') {
+      return jsonResponse_({ ok: true, data: apiGetPublicConfig() });
+    }
+    const cfg = getAppSettingsMap();
+    return jsonResponse_({
+      ok: true,
+      service: (cfg.app_name || 'OHSE Portal') + ' GAS JSON API Backend',
+      company: cfg.company_name || '',
+      version: '3.2 (GAS Backend + Vercel Frontend)',
+      timestamp: new Date().toISOString()
+    });
+  } catch (err) {
+    return jsonResponse_({
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    });
+  }
+}
+
+/**
+ * POST endpoint — Router utama JSON RPC untuk seluruh aksi Frontend Vercel
+ * Body JSON: { "action": "...", "token": "...", "payload": {...}, "apiSecret": "..." }
+ */
+function doPost(e) {
+  try {
+    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const req = JSON.parse(rawBody);
+
+    // Validasi shared secret opsional (jika GAS_API_SECRET diatur di Script Properties)
+    const configuredSecret = PropertiesService.getScriptProperties().getProperty('GAS_API_SECRET');
+    if (configuredSecret && String(req.apiSecret || '') !== String(configuredSecret)) {
+      return jsonResponse_({
+        ok: false,
+        code: 'INVALID_API_SECRET',
+        error: 'Kunci API backend tidak cocok. Periksa GAS_API_SECRET di Vercel & Apps Script.'
+      });
+    }
+
+    const action = String(req.action || '');
+    const token = String(req.token || '');
+    const payload = req.payload || {};
+    let result;
+
+    switch (action) {
+      case 'publicConfig':
+        result = apiGetPublicConfig();
+        break;
+      case 'generateCaptcha':
+        result = apiGenerateCaptcha();
+        break;
+      case 'login':
+        result = apiLogin(payload);
+        break;
+      case 'checkSession':
+        result = apiCheckSession(token);
+        break;
+      case 'logout':
+        result = apiLogout(token);
+        break;
+      case 'getDashboard':
+        result = apiGetDashboard(token);
+        break;
+      case 'getModuleData':
+        result = apiGetModuleData(token, payload.sheetName, payload.filterOpts || null);
+        break;
+      case 'saveRecord':
+        result = apiSaveRecord(token, payload.sheetName, payload.data || {});
+        break;
+      case 'deleteRecord':
+        result = apiDeleteRecord(token, payload.sheetName, payload.id);
+        break;
+      case 'updateStatus':
+        result = apiUpdateStatus(token, payload.sheetName, payload.id, payload.newStatus, payload.catatan);
+        break;
+      case 'doctorVerifyMcu':
+        result = apiDoctorVerifyMcu(token, payload.id, payload.data || {});
+        break;
+      case 'syncPermitFromMcu':
+        result = apiSyncPermitFromMcu(token);
+        break;
+      case 'uploadAttachment':
+        result = apiUploadAttachment(token, payload.fileName, payload.mimeType, payload.base64Data);
+        break;
+      case 'saveAppSettings':
+        result = apiSaveAppSettings(token, payload);
+        break;
+      case 'uploadLogo':
+        result = apiUploadLogo(token, payload.fileName, payload.mimeType, payload.base64Data);
+        break;
+      case 'getActivityLogs':
+        result = apiGetActivityLogs(token);
+        break;
+      case 'getSystemInfo':
+        result = apiGetSystemInfo(token);
+        break;
+      case 'runSetupDatabase':
+        result = apiRunSetupDatabase(token, !!payload.forceReseed);
+        break;
+      case 'updateProfile':
+        result = apiUpdateProfile(token, payload);
+        break;
+      case 'changePassword':
+        result = apiChangePassword(token, payload);
+        break;
+      default:
+        return jsonResponse_({
+          ok: false,
+          code: 'UNKNOWN_ACTION',
+          error: 'Action API tidak dikenali: ' + action
+        });
+    }
+
+    return jsonResponse_({ ok: true, data: result });
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    const code = msg.indexOf('AUTH_EXPIRED') !== -1
+      ? 'AUTH_EXPIRED'
+      : (msg.indexOf('AKSES DITOLAK') !== -1 ? 'FORBIDDEN' : 'SERVER_ERROR');
+    return jsonResponse_({ ok: false, code: code, error: msg });
+  }
+}
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('OHSE Backend API')
+      .addItem('Inisialisasi / Cek Database', 'setupDatabase')
+      .addToUi();
+  } catch (e) {}
+}
+
+/**
+ * Konfigurasi publik untuk Landing Page & Login Screen (super cepat dengan CacheService 2 menit)
+ */
+function apiGetPublicConfig() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('DBEST_PUBLIC_CFG');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+
+  const ss = ensureSchema(getSpreadsheet(), false);
+  const usersSh = ss.getSheetByName('Users');
+  if (!usersSh || usersSh.getLastRow() <= 1) {
+    setupDatabase(false);
+  }
+  const settings = getAppSettingsMap();
+  const countRows = function (name) {
+    const sh = ss.getSheetByName(name);
+    return sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+  };
+  const result = {
+    success: true,
+    settings: settings,
+    publicStats: {
+      perusahaan: countRows('Perusahaan'),
+      manpower: countRows('Manpower'),
+      permit: countRows('MinePermit'),
+      mcu: countRows('MCU'),
+      spip: countRows('SPIP')
+    }
+  };
+  cache.put('DBEST_PUBLIC_CFG', JSON.stringify(result), 120);
+  return result;
+}
+
+/**
+ * Simpan Pengaturan Branding (Nama Aplikasi, Logo, Slogan, Kontak, FAQ) — KHUSUS ADMIN
+ */
+function apiSaveAppSettings(token, payload) {
+  const actor = requireRoles_(token, ['Admin']);
+  const allowedKeys = [
+    'app_name', 'company_name', 'app_tagline', 'app_subtitle',
+    'hero_badge', 'logo_url', 'primary_color', 'footer_text',
+    'contact_email', 'contact_phone', 'contact_address', 'faq_json'
+  ];
+  const cleanUpdates = {};
+  allowedKeys.forEach(function (k) {
+    if (payload && payload.hasOwnProperty(k)) {
+      cleanUpdates[k] = payload[k];
+    }
+  });
+  const saved = saveAppSettingsMap(cleanUpdates, actor.email);
+  writeAuditLog(
+    actor.email,
+    actor.role,
+    'Pengaturan Aplikasi',
+    'UPDATE_BRANDING',
+    'Memperbarui nama/logo/pengaturan aplikasi: ' + (saved.app_name || '')
+  );
+  return { success: true, settings: saved };
+}
+
+/**
+ * Upload Logo Aplikasi ke Google Drive — KHUSUS ADMIN
+ */
+function apiUploadLogo(token, fileName, mimeType, base64Data) {
+  const actor = requireRoles_(token, ['Admin']);
+  if (!base64Data) throw new Error('File logo kosong.');
+  const folder = getAttachmentFolder();
+  const decoded = Utilities.base64Decode(base64Data);
+  const safeName = 'LOGO_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss_') + (fileName || 'logo.png');
+  const blob = Utilities.newBlob(decoded, mimeType || 'image/png', safeName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const imgUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w600';
+  writeAuditLog(actor.email, actor.role, 'Pengaturan Aplikasi', 'UPLOAD_LOGO', 'Mengunggah logo baru: ' + safeName);
+  return { success: true, fileId: file.getId(), fileName: safeName, url: imgUrl };
+}
+
+function computeExpiryInfo_(dateStr) {
+  if (!dateStr || String(dateStr).trim() === '') {
+    return { zone: 'kosong', daysLeft: null, label: 'Belum diisi' };
+  }
+  const parts = String(dateStr).substring(0, 10).split('-');
+  if (parts.length !== 3) return { zone: 'kosong', daysLeft: null, label: 'Format tidak valid' };
+  const exp = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (isNaN(exp.getTime())) return { zone: 'kosong', daysLeft: null, label: 'Belum diisi' };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return { zone: 'expired', daysLeft: diffDays, label: 'Lewat ' + Math.abs(diffDays) + ' hari' };
+  if (diffDays <= 30) return { zone: 'kritis', daysLeft: diffDays, label: diffDays + ' hari lagi' };
+  if (diffDays <= 60) return { zone: 'waspada', daysLeft: diffDays, label: diffDays + ' hari lagi' };
+  return { zone: 'aman', daysLeft: diffDays, label: diffDays + ' hari lagi' };
+}
+
+function apiGetDashboard(token) {
+  const user = requireSession_(token);
+  ensureSchema(getSpreadsheet());
+
+  const scopeFilter = function (rows) {
+    if (user.role === 'Kontraktor' && user.perusahaan) {
+      return rows.filter(function (r) {
+        return String(r.perusahaan || '').toLowerCase() === String(user.perusahaan).toLowerCase();
+      });
+    }
+    return rows;
+  };
+
+  const mcu = scopeFilter(dbReadAll('MCU'));
+  const manpower = scopeFilter(dbReadAll('Manpower'));
+  const induksi = scopeFilter(dbReadAll('Induksi'));
+  const permit = scopeFilter(dbReadAll('MinePermit'));
+  const simper = scopeFilter(dbReadAll('Simper'));
+  const authority = scopeFilter(dbReadAll('Authority'));
+  const hazard = scopeFilter(dbReadAll('Hazard'));
+  const inspeksi = scopeFilter(dbReadAll('Inspeksi'));
+  const spip = scopeFilter(dbReadAll('SPIP'));
+  const uji = scopeFilter(dbReadAll('UjiKelayakan'));
+  const ctms = dbReadAll('CTMS');
+  const legal = dbReadAll('LegalPermit');
+  const kepatuhan = dbReadAll('Kepatuhan');
+  const safeBehaviour = scopeFilter(dbReadAll('SafeBehaviour'));
+  const ptw = scopeFilter(dbReadAll('PTW'));
+  const campaign = dbReadAll('Campaign');
+  const aktivitas = dbReadAll('Aktivitas');
+  const perusahaan = dbReadAll('Perusahaan');
+  const audit = scopeFilter(dbReadAll('Audit'));
+  const kuis = dbReadAll('KuisLive');
+
+  const pendingDoctorMcu = mcu.filter(function (r) {
+    const sm = String(r.status_medis || r.status || '').toLowerCase();
+    return sm === 'menunggu dokter' || sm === 'open' || sm === '';
+  }).length;
+
+  const pendingOwnerMcu = mcu.filter(function (r) {
+    const st = String(r.status || '').toLowerCase();
+    return st === 'menunggu approval owner' || st === 'open';
+  }).length;
+
+  const pendingInduksi = induksi.filter(function (r) {
+    return String(r.status).toLowerCase() === 'open';
+  }).length;
+
+  const calcZones = function (items, dateField, modulName, nameField) {
+    const counts = { total: items.length, expired: 0, kritis: 0, waspada: 0, aman: 0, kosong: 0 };
+    const urgent = [];
+    items.forEach(function (it) {
+      const info = computeExpiryInfo_(it[dateField]);
+      counts[info.zone]++;
+      if (info.zone === 'expired' || info.zone === 'kritis') {
+        urgent.push({
+          id: it.id, modul: modulName,
+          nama: it[nameField] || it.no_registrasi || it.no_lambung || '-',
+          perusahaan: it.perusahaan || '-', berakhir: it[dateField] || '-',
+          daysLeft: info.daysLeft, sisa: info.label, zone: info.zone
+        });
+      }
+    });
+    return { counts: counts, urgent: urgent };
+  };
+
+  const activeManpower = manpower.filter(function (m) { return String(m.aktif).toLowerCase() !== 'tidak aktif'; });
+  const activeSpip = spip.filter(function (s) { return String(s.aktif).toLowerCase() !== 'tidak aktif'; });
+
+  const zMcu = calcZones(activeManpower, 'expired_mcu', 'MCU', 'nama');
+  const zPermit = calcZones(permit, 'expired_date', 'Mine Permit', 'nama');
+  const zSimper = calcZones(simper, 'expired_date', 'SIMPER', 'nama');
+  const zSpip = calcZones(activeSpip, 'expired_date', 'SPIP', 'no_lambung');
+
+  const perluTindakLanjut = []
+    .concat(zMcu.urgent, zPermit.urgent, zSimper.urgent, zSpip.urgent)
+    .sort(function (a, b) { return (a.daysLeft || 0) - (b.daysLeft || 0); });
+
+  const authBuckets = { aman: 0, perhatian: 0, segera: 0, kritis: 0 };
+  const authExpiring = [];
+  authority.forEach(function (a) {
+    const info = computeExpiryInfo_(a.expired_date);
+    const d = info.daysLeft;
+    if (d === null || d <= 30) authBuckets.kritis++;
+    else if (d <= 90) authBuckets.segera++;
+    else if (d <= 180) authBuckets.perhatian++;
+    else authBuckets.aman++;
+    if (d !== null && d <= 90) {
+      authExpiring.push({
+        id: a.id, nama: a.nama, klasifikasi: a.klasifikasi,
+        sertifikasi: a.sertifikasi, expired: a.expired_date, sisa: info.label, daysLeft: d
+      });
+    }
+  });
+
+  const induksiBulanan = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  induksi.forEach(function (r) {
+    if (r.tanggal && r.tanggal.length >= 7) {
+      const m = parseInt(r.tanggal.substring(5, 7), 10) - 1;
+      if (m >= 0 && m < 12) induksiBulanan[m] += Number(r.jumlah_peserta || 1);
+    }
+  });
+
+  const spipByCorp = {};
+  spip.forEach(function (s) { const c = s.perusahaan || 'Lainnya'; spipByCorp[c] = (spipByCorp[c] || 0) + 1; });
+
+  const ctmsByCat = { SOP: 0, Kebijakan: 0, Manual: 0, WI: 0, Forms: 0, 'Distribusi Doc': 0, Legal: legal.length };
+  ctms.forEach(function (c) { if (ctmsByCat.hasOwnProperty(c.kategori)) ctmsByCat[c.kategori]++; });
+
+  const commStatus = { Approve: 0, Proses: 0, Reject: 0 };
+  spip.forEach(function (s) {
+    const st = String(s.status || '').toLowerCase();
+    if (st === 'approve') commStatus.Approve++;
+    else if (st === 'reject') commStatus.Reject++;
+    else commStatus.Proses++;
+  });
+
+  const countStatus = function (arr) {
+    const res = { total: arr.length, ditutup: 0, terbuka: 0, ditolak: 0, draft: 0 };
+    arr.forEach(function (r) {
+      const s = String(r.status || '').toLowerCase();
+      if (s === 'ditutup' || s === 'closed' || s === 'selesai') res.ditutup++;
+      else if (s === 'ditolak' || s === 'reject') res.ditolak++;
+      else if (s === 'draft') res.draft++;
+      else res.terbuka++;
+    });
+    res.persen = res.total ? Math.round((res.ditutup / res.total) * 100) : 0;
+    return res;
+  };
+
+  const hazardStats = countStatus(hazard);
+  const inspeksiStats = countStatus(inspeksi);
+
+  const hazardKat = { Unsafe_Action: 0, Unsafe_Condition: 0 };
+  const hazardRisiko = { 'Level Tinggi': 0, 'Level Sedang': 0, 'Level Rendah': 0 };
+  const lokasiCount = {};
+  hazard.forEach(function (h) {
+    if (hazardKat.hasOwnProperty(h.kategori_bahaya)) hazardKat[h.kategori_bahaya]++;
+    if (hazardRisiko.hasOwnProperty(h.level_resiko)) hazardRisiko[h.level_resiko]++;
+    const lok = h.lokasi || 'Lainnya';
+    if (!lokasiCount[lok]) lokasiCount[lok] = { total: 0, open: 0 };
+    lokasiCount[lok].total++;
+    if (String(h.status).toLowerCase() !== 'ditutup') lokasiCount[lok].open++;
+  });
+
+  const jenisInspeksiCount = {};
+  inspeksi.forEach(function (i) { const j = i.jenis_inspeksi || 'Lainnya'; jenisInspeksiCount[j] = (jenisInspeksiCount[j] || 0) + 1; });
+
+  const corpMap = {};
+  manpower.forEach(function (m) {
+    const c = m.perusahaan || 'Lainnya';
+    if (!corpMap[c]) corpMap[c] = { perusahaan: c, total: 0, aktif: 0, nonaktif: 0, expired: 0, kritis: 0, waspada: 0, aman: 0, kosong: 0 };
+    corpMap[c].total++;
+    if (String(m.aktif).toLowerCase() === 'tidak aktif') corpMap[c].nonaktif++;
+    else corpMap[c].aktif++;
+    const info = computeExpiryInfo_(m.expired_mcu);
+    corpMap[c][info.zone]++;
+  });
+
+  const mcuMedicalSummary = {
+    menungguDokter: pendingDoctorMcu,
+    fitToWork: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit to work'; }).length,
+    fitWithNote: mcu.filter(function (m) { return String(m.hasil).toLowerCase() === 'fit with note'; }).length,
+    unfit: mcu.filter(function (m) { return String(m.hasil).toLowerCase().indexOf('unfit') !== -1; }).length,
+    verifiedCount: mcu.filter(function (m) { return String(m.status_medis).toLowerCase() === 'verified medis'; }).length
+  };
+
+  return {
+    user: user,
+    settings: getAppSettingsMap(),
+    tanggalHariIni: formatIndonesianDate_(new Date()),
+    approvals: {
+      total: user.role === 'Dokter' ? pendingDoctorMcu : (pendingOwnerMcu + pendingInduksi),
+      mcu: pendingOwnerMcu, mcuDokter: pendingDoctorMcu, induksi: pendingInduksi
+    },
+    mcuMedicalSummary: mcuMedicalSummary,
+    monitoring: {
+      mcu: zMcu.counts, permit: zPermit.counts, simper: zSimper.counts, spip: zSpip.counts,
+      manpowerTotal: manpower.length, manpowerAktif: activeManpower.length,
+      manpowerNonAktif: manpower.length - activeManpower.length, spipAktif: activeSpip.length
+    },
+    perluTindakLanjut: perluTindakLanjut,
+    kpis: {
+      mcu: mcu.length, induksi: induksi.length, permit: permit.length, simper: simper.length,
+      authority: authority.length, uji: uji.length, spip: spip.length, ctms: ctms.length + legal.length,
+      content: campaign.filter(function (c) { return c.tipe === 'Content'; }).length,
+      article: campaign.filter(function (c) { return c.tipe === 'Article'; }).length,
+      fieldBreak: aktivitas.filter(function (a) { return a.tipe === 'Field Break'; }).length,
+      cutiPending: aktivitas.filter(function (a) { return a.tipe === 'Cuti Tahunan' && String(a.status).toLowerCase().indexOf('menunggu') !== -1; }).length,
+      ptw: ptw.length
+    },
+    charts: {
+      induksiBulanan: induksiBulanan, karyawanAktif: activeManpower.length,
+      karyawanNonAktif: manpower.length - activeManpower.length, authBuckets: authBuckets,
+      spipByCorp: spipByCorp, ctmsByCat: ctmsByCat,
+      manpowerByCorp: Object.keys(corpMap).map(function (k) { return corpMap[k]; })
+    },
+    authExpiring: authExpiring,
+    commStatus: commStatus,
+    latestSimper: simper.slice(-5).reverse(),
+    hazardStats: hazardStats,
+    inspeksiStats: inspeksiStats,
+    analisa: {
+      kategoriBahaya: hazardKat, tingkatRisiko: hazardRisiko, jenisInspeksi: jenisInspeksiCount,
+      topLokasi: Object.keys(lokasiCount).map(function (k) {
+        return { lokasi: k, total: lokasiCount[k].total, open: lokasiCount[k].open };
+      }).sort(function (a, b) { return b.total - a.total; }).slice(0, 5)
+    },
+    countsMap: {
+      mcu: mcu.length, manpower: manpower.length, induksi: induksi.length, permit: permit.length,
+      simper: simper.length, authority: authority.length, hazard: hazard.length, inspeksi: inspeksi.length,
+      spip: spip.length, uji: uji.length, safeBehaviour: safeBehaviour.length, ptw: ptw.length,
+      ctms: ctms.length, legal: legal.length, kepatuhan: kepatuhan.length, audit: audit.length,
+      kuis: kuis.length, perusahaan: perusahaan.length, campaign: campaign.length
+    },
+    companies: perusahaan.map(function (p) { return p.nama; })
+  };
+}
+
+function apiGetModuleData(token, sheetName, filterOpts) {
+  const actor = requireSession_(token);
+  if (!DB_SCHEMAS[sheetName]) throw new Error('Modul/tabel tidak dikenali: ' + sheetName);
+  if (ADMIN_ONLY_SHEETS.indexOf(sheetName) !== -1 && actor.role !== 'Admin') {
+    throw new Error('AKSES DITOLAK: Modul ' + sheetName + ' hanya untuk role Admin.');
+  }
+  if (actor.role === 'Dokter' && DOCTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) {
+    throw new Error('AKSES DITOLAK: Role Dokter hanya berwenang mengakses modul MCU dan Data Karyawan.');
+  }
+  if (actor.role === 'Kontraktor' && CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) {
+    throw new Error('AKSES DITOLAK: Role Kontraktor terbatas pada pengelolaan pengajuan.');
+  }
+
+  let rows = dbReadAll(sheetName);
+  if (actor.role === 'Kontraktor' && actor.perusahaan && DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) {
+    rows = rows.filter(function (r) {
+      return String(r.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+
+  if (sheetName === 'Users') {
+    rows = rows.map(function (u) {
+      const clean = Object.assign({}, u);
+      delete clean.password_hash;
+      delete clean.salt;
+      clean.role = normalizeRole_(clean.role);
+      return clean;
+    });
+  }
+
+  const expCol = DB_SCHEMAS[sheetName].indexOf('expired_date') !== -1
+    ? 'expired_date'
+    : (DB_SCHEMAS[sheetName].indexOf('expired_mcu') !== -1
+      ? 'expired_mcu'
+      : (DB_SCHEMAS[sheetName].indexOf('tgl_exp') !== -1 ? 'tgl_exp' : (DB_SCHEMAS[sheetName].indexOf('tanggal_expired') !== -1 ? 'tanggal_expired' : null)));
+
+  if (expCol) {
+    rows = rows.map(function (r) {
+      const info = computeExpiryInfo_(r[expCol]);
+      r._zone = info.zone;
+      r._daysLeft = info.daysLeft;
+      r._sisaLabel = info.label;
+      return r;
+    });
+  }
+
+  if (filterOpts && typeof filterOpts === 'object') {
+    Object.keys(filterOpts).forEach(function (k) {
+      if (filterOpts[k] !== undefined && filterOpts[k] !== '' && filterOpts[k] !== 'ALL') {
+        rows = rows.filter(function (r) {
+          return String(r[k] || '').toLowerCase() === String(filterOpts[k]).toLowerCase();
+        });
+      }
+    });
+  }
+
+  return {
+    success: true,
+    sheetName: sheetName,
+    rows: rows.reverse(),
+    companies: actor.role === 'Kontraktor' ? [actor.perusahaan] : dbReadAll('Perusahaan').map(function (p) { return p.nama; })
+  };
+}
+
+function apiSaveRecord(token, sheetName, payload) {
+  const actor = requireSession_(token);
+  if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
+  if (ADMIN_ONLY_SHEETS.indexOf(sheetName) !== -1 && actor.role !== 'Admin') throw new Error('AKSES DITOLAK.');
+  if (actor.role === 'Dokter') throw new Error('AKSES DITOLAK: Role Dokter menggunakan Verifikasi Medis MCU.');
+  if (actor.role === 'Kontraktor' && CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
+  if (sheetName === 'Users' && !payload.id) return apiCreateUser(token, payload);
+
+  const data = Object.assign({}, payload);
+  if (DB_SCHEMAS[sheetName].indexOf('creator') !== -1 && !data.creator) data.creator = actor.nama;
+
+  if (actor.role === 'Kontraktor') {
+    if (DB_SCHEMAS[sheetName].indexOf('perusahaan') !== -1) data.perusahaan = actor.perusahaan;
+    if (sheetName === 'MCU') {
+      data.status = 'Menunggu Dokter';
+      data.status_medis = 'Menunggu Dokter';
+      if (!data.hasil) data.hasil = 'Menunggu Pemeriksaan';
+    } else if (sheetName === 'PTW') data.status = 'Diajukan';
+    else if (sheetName === 'SPIP') data.status = 'Proses';
+    else if (sheetName === 'Hazard') data.status = 'Terbuka';
+    else if (DB_SCHEMAS[sheetName].indexOf('status') !== -1) data.status = 'Open';
+    if (DB_SCHEMAS[sheetName].indexOf('status_pengajuan') !== -1) data.status_pengajuan = 'Open';
+
+    if (data.id) {
+      const oldRec = dbReadAll(sheetName).find(function (r) { return r.id === data.id; });
+      if (!oldRec || String(oldRec.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+        throw new Error('AKSES DITOLAK: Hanya dapat mengubah pengajuan perusahaan Anda sendiri.');
+      }
+      const oldSt = String(oldRec.status || '').toLowerCase();
+      if (oldSt === 'approve' || oldSt === 'closed' || oldSt === 'disahkan ktt') {
+        throw new Error('Pengajuan yang sudah disetujui tidak dapat diubah oleh Kontraktor.');
+      }
+    }
+  } else if (sheetName === 'MCU' && !data.id) {
+    if (!data.status_medis) data.status_medis = 'Menunggu Dokter';
+    if (!data.status) data.status = 'Menunggu Dokter';
+  }
+
+  if (sheetName === 'SafeBehaviour') {
+    const aman = Number(data.aman_count || 0);
+    const risiko = Number(data.risiko_count || 0);
+    const tot = aman + risiko;
+    data.persen_aman = tot > 0 ? String(Math.round((aman / tot) * 100)) : '100';
+    data.iko = data.persen_aman;
+    if (!data.no_kartu) data.no_kartu = 'BBS/' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/') + String(Math.floor(100 + Math.random() * 900));
+    if (!data.observer) data.observer = actor.nama;
+  }
+
+  if (sheetName === 'PTW' && !data.nomor_izin) {
+    data.nomor_izin = 'PTW/' + (data.kode_jenis || 'HW') + '/' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/') + String(Math.floor(100 + Math.random() * 900));
+  }
+
+  let saved;
+  if (data.id) {
+    saved = dbUpdate(sheetName, data.id, data);
+    writeAuditLog(actor.email, actor.role, sheetName, 'UPDATE', 'Memperbarui data ID ' + data.id);
+  } else {
+    saved = dbInsert(sheetName, data);
+    writeAuditLog(actor.email, actor.role, sheetName, 'CREATE', 'Menambah pengajuan/data baru ID ' + saved.id);
+  }
+  return { success: true, record: saved };
+}
+
+function apiDoctorVerifyMcu(token, id, payload) {
+  const actor = requireRoles_(token, ['Dokter', 'Admin']);
+  if (!id) throw new Error('ID pengajuan MCU wajib diisi.');
+  if (!payload || !payload.hasil || !payload.status_medis) throw new Error('Hasil medis dan keputusan verifikasi wajib dipilih.');
+
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  const nextWorkflowStatus = payload.status_medis === 'Verified Medis'
+    ? 'Menunggu Approval Owner'
+    : 'Rujukan / Perlu Tindak Lanjut';
+
+  const updated = dbUpdate('MCU', id, {
+    hasil: payload.hasil,
+    tanggal_expired: payload.tanggal_expired || '',
+    status_medis: payload.status_medis,
+    dokter_pemeriksa: actor.nama,
+    catatan_dokter: payload.catatan_dokter || '',
+    verified_at: nowStr,
+    status: nextWorkflowStatus
+  });
+  writeAuditLog(actor.email, actor.role, 'MCU', 'DOCTOR_VERIFY', 'Verifikasi medis ' + (updated.no_registrasi || id) + ' -> ' + payload.hasil);
+  return { success: true, record: updated };
+}
+
+function apiDeleteRecord(token, sheetName, id) {
+  const actor = requireSession_(token);
+  if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
+  if (actor.role === 'Dokter') throw new Error('AKSES DITOLAK: Role Dokter tidak diizinkan menghapus data.');
+  if (ADMIN_ONLY_SHEETS.indexOf(sheetName) !== -1 && actor.role !== 'Admin') throw new Error('AKSES DITOLAK.');
+  if (actor.role === 'Kontraktor') {
+    if (CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
+    const oldRec = dbReadAll(sheetName).find(function (r) { return r.id === id; });
+    if (!oldRec || String(oldRec.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('AKSES DITOLAK.');
+    }
+    const st = String(oldRec.status || '').toLowerCase();
+    if (st === 'approve' || st === 'closed' || st === 'disahkan ktt') {
+      throw new Error('Pengajuan yang sudah disetujui tidak dapat dihapus.');
+    }
+  }
+  const ok = dbDelete(sheetName, id);
+  writeAuditLog(actor.email, actor.role, sheetName, 'DELETE', 'Menghapus record ID ' + id);
+  return { success: ok };
+}
+
+function apiUpdateStatus(token, sheetName, id, newStatus, catatan) {
+  const actor = requireRoles_(token, ['Owner', 'Admin']);
+  if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
+  if (sheetName === 'MCU' && String(newStatus).toLowerCase() === 'approve') {
+    const rec = dbReadAll('MCU').find(function (r) { return r.id === id; });
+    if (rec && String(rec.status_medis || '').toLowerCase() !== 'verified medis') {
+      throw new Error('Pengajuan MCU belum diverifikasi oleh Dokter Perusahaan. Tunggu status "Verified Medis".');
+    }
+  }
+  const updates = { status: newStatus };
+  if (catatan !== undefined && catatan !== '') {
+    if (DB_SCHEMAS[sheetName].indexOf('catatan_approval') !== -1) updates.catatan_approval = catatan;
+    else if (DB_SCHEMAS[sheetName].indexOf('catatan') !== -1) updates.catatan = catatan;
+    else if (DB_SCHEMAS[sheetName].indexOf('remarks') !== -1) updates.remarks = catatan;
+  }
+  const updated = dbUpdate(sheetName, id, updates);
+  writeAuditLog(actor.email, actor.role, sheetName, 'STATUS_' + String(newStatus).toUpperCase(), 'ID ' + id + ' -> ' + newStatus);
+  return { success: true, record: updated };
+}
+
+function apiSyncPermitFromMcu(token) {
+  const actor = requireRoles_(token, ['Owner', 'Admin']);
+  const manpower = dbReadAll('Manpower');
+  const permits = dbReadAll('MinePermit');
+  const mpByNoid = {};
+  manpower.forEach(function (m) { if (m.noid) mpByNoid[String(m.noid).trim().toUpperCase()] = m; });
+  let updatedCount = 0;
+  permits.forEach(function (p) {
+    const key = String(p.noid || '').trim().toUpperCase();
+    if (key && mpByNoid[key] && mpByNoid[key].expired_mcu && mpByNoid[key].expired_mcu !== p.expired_date) {
+      dbUpdate('MinePermit', p.id, { expired_date: mpByNoid[key].expired_mcu });
+      updatedCount++;
+    }
+  });
+  writeAuditLog(actor.email, actor.role, 'MinePermit', 'SYNC_MCU', 'Sinkronisasi ' + updatedCount + ' Mine Permit dari MCU');
+  return { success: true, updatedCount: updatedCount };
+}
+
+function apiUploadAttachment(token, fileName, mimeType, base64Data) {
+  const actor = requireSession_(token);
+  if (!base64Data) throw new Error('File kosong.');
+  const folder = getAttachmentFolder();
+  const decoded = Utilities.base64Decode(base64Data);
+  const safeName = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss_') + (fileName || 'lampiran.pdf');
+  const blob = Utilities.newBlob(decoded, mimeType || 'application/octet-stream', safeName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  writeAuditLog(actor.email, actor.role, 'Drive', 'UPLOAD', 'Unggah file ' + safeName);
+  return { success: true, fileId: file.getId(), fileName: safeName, url: file.getUrl() };
+}
+
+function apiGetActivityLogs(token) {
+  requireRoles_(token, ['Admin']);
+  return { success: true, logs: dbReadAll('AuditLog').reverse() };
+}
+
+function apiGetSystemInfo(token) {
+  requireRoles_(token, ['Admin']);
+  const ss = getSpreadsheet();
+  const counts = {};
+  Object.keys(DB_SCHEMAS).forEach(function (name) {
+    const sh = ss.getSheetByName(name);
+    counts[name] = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+  });
+  return {
+    success: true,
+    settings: getAppSettingsMap(),
+    version: 'V3.2 (GAS JSON API + Vercel Frontend)',
+    runtime: 'Google Apps Script V8 + Google Sheets',
+    timezone: Session.getScriptTimeZone(),
+    spreadsheetId: ss.getId(),
+    spreadsheetUrl: ss.getUrl(),
+    sheetCounts: counts,
+    recentLogs: dbReadAll('AuditLog').slice(-30).reverse()
+  };
+}
+
+function apiRunSetupDatabase(token, forceReseed) {
+  const actor = requireRoles_(token, ['Admin']);
+  const res = setupDatabase(!!forceReseed);
+  writeAuditLog(actor.email, actor.role, 'Administrasi Sistem', forceReseed ? 'RESET_DEMO' : 'CHECK_SCHEMA', res.message);
+  return res;
+}
+
+function formatIndonesianDate_(dateObj) {
+  const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  return hari[dateObj.getDay()] + ', ' + dateObj.getDate() + ' ' + bulan[dateObj.getMonth()] + ' ' + dateObj.getFullYear();
+}
