@@ -14,16 +14,16 @@ const APP = {
   token: sessionStorage.getItem('dbest_token') || '',
   user: null,
   settings: {
-    app_name: "D'BEST",
-    company_name: 'PT Cemerlang Asa Mandiri',
+    app_name: 'OHSE Portal',
+    company_name: '',
     app_tagline: 'Periksa. Laporkan. Pulang selamat.',
-    app_subtitle: 'Platform digital terpadu OHSE pertambangan.',
-    hero_badge: 'OHSE Digital Platform • V3.1',
+    app_subtitle: 'Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
+    hero_badge: 'OHSE Digital Platform • V3.2',
     logo_url: '',
-    footer_text: '© Copyright OHSE - PT CAM Development ICT 2026 V3 OZU · Google Apps Script',
-    contact_email: 'ohse.cam@camcoal.co.id',
+    footer_text: '© Copyright OHSE Portal',
+    contact_email: 'ohse@perusahaan.co.id',
     contact_phone: '+62 541 000 0000',
-    contact_address: 'Site Loa Kulu, Kutai Kartanegara, Kalimantan Timur',
+    contact_address: 'Site Operasional',
     faq_json: '[]'
   },
   captchaId: '',
@@ -83,19 +83,26 @@ function canAccessRoute(route) {
 function applyAppBranding(settings) {
   if (settings) APP.settings = Object.assign({}, APP.settings, settings);
   const s = APP.settings;
-  document.title = (s.app_name || "D'BEST") + ' | ' + (s.company_name || 'PT Cemerlang Asa Mandiri');
+  const appName = (s.app_name || 'OHSE Portal').trim();
+  const compName = (s.company_name || '').trim();
+  document.title = compName ? (appName + ' | ' + compName) : appName;
 
   const logoHtml = (s.logo_url && s.logo_url.trim())
-    ? `<img src="${esc(s.logo_url.trim())}" alt="${esc(s.app_name)}" class="brand-logo-img" onerror="this.outerHTML=DEFAULT_SVG_LOGO">`
+    ? `<img src="${esc(s.logo_url.trim())}" alt="${esc(appName)}" class="brand-logo-img" onerror="this.outerHTML=DEFAULT_SVG_LOGO">`
     : DEFAULT_SVG_LOGO;
 
   document.querySelectorAll('.dyn-brand-logo').forEach(el => { el.innerHTML = logoHtml; });
-  document.querySelectorAll('.dyn-app-name').forEach(el => { el.textContent = s.app_name || "D'BEST"; });
-  document.querySelectorAll('.dyn-company-name').forEach(el => { el.textContent = s.company_name || 'PT Cemerlang Asa Mandiri'; });
+  document.querySelectorAll('.dyn-app-name').forEach(el => { el.textContent = appName; });
+  document.querySelectorAll('.dyn-company-name').forEach(el => { el.textContent = compName; });
+  document.querySelectorAll('.dyn-company-sep').forEach(el => { el.style.display = compName ? '' : 'none'; });
   document.querySelectorAll('.dyn-app-tagline').forEach(el => { el.textContent = s.app_tagline || 'Periksa. Laporkan. Pulang selamat.'; });
   document.querySelectorAll('.dyn-app-subtitle').forEach(el => { el.textContent = s.app_subtitle || ''; });
   document.querySelectorAll('.dyn-hero-badge').forEach(el => { el.textContent = s.hero_badge || 'OHSE Digital Platform'; });
-  document.querySelectorAll('.dyn-footer-text').forEach(el => { el.textContent = s.footer_text || ''; });
+  document.querySelectorAll('.dyn-footer-text').forEach(el => {
+    el.textContent = (s.footer_text && s.footer_text.trim())
+      ? s.footer_text
+      : ('© Copyright ' + appName + (compName ? (' · ' + compName) : ''));
+  });
   document.querySelectorAll('.dyn-contact-email').forEach(el => { el.textContent = s.contact_email || ''; });
   document.querySelectorAll('.dyn-contact-phone').forEach(el => { el.textContent = s.contact_phone || ''; });
   document.querySelectorAll('.dyn-contact-address').forEach(el => { el.textContent = s.contact_address || ''; });
@@ -1440,11 +1447,18 @@ function renderAppSettingsPage() {
             <div class="row g-3 mt-1">
               <div class="col-md-6">
                 <label class="form-label small fw-semibold">Nama Aplikasi *</label>
-                <input name="app_name" class="form-control" value="${esc(s.app_name)}" required placeholder="Contoh: D'BEST atau SAFE-MINE">
+                <input name="app_name" id="inp-brand-app-name" class="form-control" value="${esc(s.app_name)}" required placeholder="Contoh: OHSE Portal" oninput="previewBrandIdentity()">
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-semibold">Nama Perusahaan *</label>
-                <input name="company_name" class="form-control" value="${esc(s.company_name)}" required>
+                <label class="form-label small fw-semibold">Nama Perusahaan <span class="text-muted fw-normal">(bebas diubah / dikosongkan)</span></label>
+                <input name="company_name" id="inp-brand-company-name" class="form-control" value="${esc(s.company_name)}" placeholder="Contoh: PT Nama Perusahaan Anda" oninput="previewBrandIdentity()">
+                <div class="form-text">Otomatis mengganti nama perusahaan di Landing Page, Login, Dashboard, Contact &amp; Kartu Cetak.</div>
+              </div>
+              <div class="col-12">
+                <div class="p-2 px-3 rounded-3 bg-primary-subtle border border-primary-subtle small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span><i class="bi bi-eye me-1 text-primary"></i>Pratinjau Judul: <strong id="preview-brand-title">${esc(s.app_name)}${s.company_name ? ' | ' + esc(s.company_name) : ''}</strong></span>
+                  <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2" onclick="syncFooterFromBrand()">Samakan Teks Footer</button>
+                </div>
               </div>
               <div class="col-12">
                 <label class="form-label small fw-semibold">Slogan Hero (Landing Page &amp; Login)</label>
@@ -1538,6 +1552,20 @@ function previewLogoUrl(url) {
 function resetDefaultLogo() {
   document.getElementById('inp-brand-logo-url').value = '';
   previewLogoUrl('');
+}
+
+function previewBrandIdentity() {
+  const appN = (document.getElementById('inp-brand-app-name')?.value || 'OHSE Portal').trim();
+  const compN = (document.getElementById('inp-brand-company-name')?.value || '').trim();
+  const el = document.getElementById('preview-brand-title');
+  if (el) el.textContent = compN ? (appN + ' | ' + compN) : appN;
+}
+
+function syncFooterFromBrand() {
+  const appN = (document.getElementById('inp-brand-app-name')?.value || 'OHSE Portal').trim();
+  const compN = (document.getElementById('inp-brand-company-name')?.value || '').trim();
+  const ft = document.querySelector('input[name="footer_text"]');
+  if (ft) ft.value = '© Copyright ' + appN + (compN ? (' · ' + compN) : '') + ' ' + new Date().getFullYear();
 }
 
 function handleUploadBrandLogo(fileInput) {
