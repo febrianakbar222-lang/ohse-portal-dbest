@@ -27,30 +27,56 @@
   </div>
 
   <!-- ====================================================================== -->
-  <!-- 0. PUBLIC LANDING PAGE (#landing-screen)                               -->
+  <!-- 0. PUBLIC LANDING PAGE (#landing-screen) — MODERN DARK ELECTRICAL      -->
   <!-- ====================================================================== -->
   <div id="landing-screen">
-    <!-- Sticky Landing Navbar -->
+    <!-- Subtle Electrical Circuit Backdrop -->
+    <div class="lp-circuit-bg" aria-hidden="true">
+      <svg width="100%" height="100%" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g stroke="#38bdf8" stroke-opacity="0.24" stroke-width="1.4">
+          <path d="M0 140 H260 L310 190 H540 L590 140 H920"/>
+          <path d="M1440 240 H1140 L1080 300 H820 L760 240 H520"/>
+          <path d="M0 620 H220 L280 560 H580 L640 620 H980 L1040 560 H1440"/>
+          <path d="M180 0 V140 M540 190 V380 L600 440 H860 M1140 0 V240 M1080 300 V560"/>
+        </g>
+        <g fill="#facc15" fill-opacity="0.75">
+          <circle cx="260" cy="140" r="4"/>
+          <circle cx="540" cy="190" r="4"/>
+          <circle cx="920" cy="140" r="4"/>
+          <circle cx="1140" cy="240" r="4"/>
+          <circle cx="820" cy="300" r="4"/>
+          <circle cx="580" cy="560" r="4"/>
+          <circle cx="1040" cy="560" r="4"/>
+        </g>
+        <g fill="#38bdf8" fill-opacity="0.8">
+          <circle cx="310" cy="190" r="3.5"/>
+          <circle cx="590" cy="140" r="3.5"/>
+          <circle cx="1080" cy="300" r="3.5"/>
+          <circle cx="760" cy="240" r="3.5"/>
+          <circle cx="280" cy="560" r="3.5"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Sticky Landing Navbar — HANYA 2 MENU UTAMA: Pesan Keselamatan & Akun Login -->
     <nav class="lp-nav">
-      <div class="container d-flex align-items-center justify-content-between">
-        <a href="javascript:void(0)" class="brand-mark" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+      <div class="container d-flex align-items-center justify-content-between gap-2">
+        <a href="javascript:void(0)" class="brand-mark text-decoration-none" onclick="window.scrollTo({top:0,behavior:'smooth'})">
           <span class="brand-logo-wrap dyn-brand-logo"></span>
           <div>
             <div class="brand-wordmark lh-1 dyn-app-name">OHSE Portal</div>
-            <div class="text-muted dyn-company-name" style="font-size:11px;font-weight:600;"></div>
+            <div class="dyn-company-name" style="font-size:11px;font-weight:600;color:#38bdf8;"></div>
           </div>
         </a>
 
-        <div class="d-none d-lg-flex align-items-center gap-1">
-          <a href="#lp-fitur" class="lp-nav-link">Fitur Utama</a>
-          <a href="#lp-peran" class="lp-nav-link">4 Peran Akses</a>
-          <a href="#lp-alur" class="lp-nav-link">Alur Kerja</a>
-          <a href="#lp-kontak" class="lp-nav-link">Kontak</a>
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn btn-primary rounded-pill px-4 fw-semibold btn-sm py-2 shadow-sm" onclick="showLoginScreen()">
-            <i class="bi bi-box-arrow-in-right me-1"></i>Masuk Portal
+        <div class="d-flex align-items-center gap-2 gap-md-3">
+          <button type="button" class="lp-btn-safety" onclick="openSafetyMessageModal()">
+            <i class="bi bi-lightning-charge-fill"></i>
+            <span>Pesan Keselamatan</span>
+          </button>
+          <button type="button" class="lp-btn-login-nav" onclick="showLoginScreen()">
+            <i class="bi bi-box-arrow-in-right"></i>
+            <span>Akun Login</span>
           </button>
         </div>
       </div>
@@ -62,66 +88,77 @@
         <div class="row align-items-center g-5">
           <div class="col-lg-6">
             <div class="lp-badge">
-              <i class="bi bi-shield-fill-check text-success"></i>
-              <span class="dyn-hero-badge">OHSE Digital Platform &bull; V3.1</span>
+              <i class="bi bi-lightning-charge-fill text-warning"></i>
+              <span class="dyn-hero-badge">OHSE Digital Platform &bull; High-Voltage Safety</span>
             </div>
-            <h1 class="dyn-app-tagline">Periksa. Laporkan. Pulang selamat.</h1>
+            <h1>
+              <span class="dyn-app-tagline">Periksa. Laporkan. Pulang selamat.</span>
+              <span class="d-block fs-4 mt-2 fw-bold lp-electric-highlight">Zero Energy &bull; Zero Accident</span>
+            </h1>
             <p class="lead dyn-app-subtitle">
-              Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.
+              Platform digital terpadu OHSE untuk mengelola MCU &amp; verifikasi medis Dokter, Induksi, Mine Permit berfoto, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW Kelistrikan &amp; Risiko Tinggi, serta Audit SMKP.
             </p>
             <div class="d-flex flex-wrap gap-3">
               <button type="button" class="lp-btn-primary" onclick="showLoginScreen()">
-                Masuk ke Aplikasi <i class="bi bi-arrow-right ms-1"></i>
+                <i class="bi bi-lightning-fill me-1"></i>Akun Login <i class="bi bi-arrow-right ms-1"></i>
               </button>
-              <a href="#lp-fitur" class="lp-btn-ghost">
-                <i class="bi bi-grid-1x2 me-1"></i>Lihat Fitur
-              </a>
+              <button type="button" class="lp-btn-ghost" onclick="openSafetyMessageModal()">
+                <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Pesan Keselamatan K3 Listrik
+              </button>
             </div>
-            <div class="d-flex flex-wrap gap-4 mt-4 pt-2 small text-white-50">
-              <span><i class="bi bi-check-circle-fill text-warning me-1"></i>Multi-Role RBAC (Admin, Owner, Dokter, Kontraktor)</span>
-              <span><i class="bi bi-check-circle-fill text-success me-1"></i>Custom Nama &amp; Logo Aplikasi</span>
+            <div class="d-flex flex-wrap gap-4 mt-4 pt-2 small" style="color:#94a3b8;">
+              <span><i class="bi bi-shield-fill-check text-warning me-1"></i>4 Peran RBAC (Admin, Owner, Dokter, Kontraktor)</span>
+              <span><i class="bi bi-cpu-fill text-info me-1"></i>Alur Berjenjang MCU &rarr; Induksi &rarr; Permit &rarr; SIMPER</span>
             </div>
           </div>
 
           <div class="col-lg-6">
             <div class="lp-glass-board">
               <div class="d-flex justify-content-between align-items-center mb-3">
-                <div>
-                  <div class="small text-white-50">Live Snapshot Database</div>
-                  <div class="fw-bold fs-5 text-white"><span class="dyn-app-name">OHSE Portal</span> Command Center</div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="d-inline-flex align-items-center justify-content-center rounded-3" style="width:42px;height:42px;background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.45);color:#facc15;font-size:20px;">
+                    <i class="bi bi-lightning-charge-fill"></i>
+                  </span>
+                  <div>
+                    <div class="small" style="color:#38bdf8;">Live Telemetry Database</div>
+                    <div class="fw-bold fs-5 text-white"><span class="dyn-app-name">OHSE Portal</span> Command Grid</div>
+                  </div>
                 </div>
-                <span class="badge rounded-pill bg-success px-3 py-2"><i class="bi bi-broadcast me-1"></i>Online</span>
+                <span class="badge rounded-pill px-3 py-2" style="background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(52,211,153,0.4);"><i class="bi bi-broadcast me-1"></i>LIVE</span>
               </div>
 
               <div class="row g-3 mb-3">
                 <div class="col-6">
                   <div class="lp-stat-box">
-                    <div class="small text-muted">Perusahaan Mitra</div>
-                    <div class="fs-3 fw-bold text-primary" id="lp-stat-corp">-</div>
+                    <div class="small" style="color:#94a3b8;">Perusahaan Mitra</div>
+                    <div class="fs-2 fw-bold" style="color:#38bdf8;" id="lp-stat-corp">-</div>
                   </div>
                 </div>
                 <div class="col-6">
                   <div class="lp-stat-box">
-                    <div class="small text-muted">Manpower Terdaftar</div>
-                    <div class="fs-3 fw-bold text-success" id="lp-stat-mp">-</div>
+                    <div class="small" style="color:#94a3b8;">Manpower Terdaftar</div>
+                    <div class="fs-2 fw-bold" style="color:#facc15;" id="lp-stat-mp">-</div>
                   </div>
                 </div>
                 <div class="col-6">
                   <div class="lp-stat-box">
-                    <div class="small text-muted">Mine Permit Aktif</div>
-                    <div class="fs-3 fw-bold text-warning" id="lp-stat-permit">-</div>
+                    <div class="small" style="color:#94a3b8;">Mine Permit Aktif</div>
+                    <div class="fs-2 fw-bold" style="color:#34d399;" id="lp-stat-permit">-</div>
                   </div>
                 </div>
                 <div class="col-6">
                   <div class="lp-stat-box">
-                    <div class="small text-muted">Unit SPIP / Comm.</div>
-                    <div class="fs-3 fw-bold text-info" id="lp-stat-spip">-</div>
+                    <div class="small" style="color:#94a3b8;">Unit SPIP / Comm.</div>
+                    <div class="fs-2 fw-bold" style="color:#a78bfa;" id="lp-stat-spip">-</div>
                   </div>
                 </div>
               </div>
 
-              <div class="p-3 rounded-3" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.18);">
-                <div class="small fw-semibold text-warning mb-1"><i class="bi bi-activity me-1"></i>Monitoring 5 Zona Masa Berlaku Otomatis</div>
+              <div class="p-3 rounded-3" style="background:rgba(14,165,233,0.10);border:1px solid rgba(56,189,248,0.28);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div class="small fw-bold" style="color:#facc15;"><i class="bi bi-activity me-1"></i>Proteksi 5 Zona Masa Berlaku Otomatis</div>
+                  <i class="bi bi-shield-lock-fill text-info"></i>
+                </div>
                 <div class="d-flex flex-wrap gap-2" style="font-size:11.5px;">
                   <span class="badge bg-danger">Expired</span>
                   <span class="badge bg-orange">&le; 30 Hari</span>
@@ -136,56 +173,44 @@
       </div>
     </section>
 
-    <!-- Fitur Utama -->
-    <section id="lp-fitur" class="lp-section">
+    <div class="lp-volt-divider"></div>
+
+    <!-- Alur Kepatuhan Berjenjang -->
+    <section class="lp-section lp-section-alt">
       <div class="container">
         <div class="text-center mb-5">
-          <div class="lp-eyebrow">Ekosistem Modul Lengkap</div>
-          <h2 class="fw-bold">Satu Portal untuk Seluruh Operasional OHSE</h2>
-          <p class="text-muted mx-auto" style="max-width:640px;">Dirancang mengikuti standar keselamatan pertambangan (SMKP Minerba) dan terhubung langsung dengan Google Sheets &amp; Google Drive.</p>
+          <div class="lp-eyebrow"><i class="bi bi-lightning-charge-fill me-1"></i>Alur Kepatuhan Terintegrasi</div>
+          <h2 class="fw-bold">4 Tahap Wajib Menuju Izin Operasi Lapangan</h2>
+          <p class="mx-auto mb-0" style="max-width:650px;color:#94a3b8;">Sistem mengunci urutan kepatuhan otomatis mulai dari kelayakan medis Dokter hingga penerbitan kartu Mine Permit berfoto &amp; SIMPER operator.</p>
         </div>
 
-        <div class="row g-4">
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-success-subtle text-success"><i class="bi bi-heart-pulse"></i></div>
-              <h5 class="fw-bold">MCU &amp; Verifikasi Dokter</h5>
-              <p class="small text-muted mb-0">Pengajuan MCU kontraktor otomatis masuk antrean verifikasi medis oleh Dokter Perusahaan (Fit to Work / Fit with Note / Unfit) sebelum approval final Owner.</p>
+        <div class="row g-4 text-center">
+          <div class="col-md-6 col-lg-3">
+            <div class="lp-step-card">
+              <div class="lp-step-num">01</div>
+              <h5 class="fw-bold mb-2">MCU &amp; Verifikasi Dokter</h5>
+              <p class="small mb-0" style="color:#94a3b8;">Kontraktor/Admin mengajukan MCU &rarr; Dokter verifikasi <strong>FIT</strong> (Sertifikat otomatis) atau <strong>Follow Up</strong> (Surat Rujukan &amp; verifikasi ulang).</p>
             </div>
           </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-primary-subtle text-primary"><i class="bi bi-person-badge"></i></div>
-              <h5 class="fw-bold">Mine Permit, SIMPER &amp; Authority</h5>
-              <p class="small text-muted mb-0">Kelola izin masuk tambang, SIMPER operator, sertifikasi keahlian, sinkronisasi masa berlaku otomatis dari MCU, hingga cetak kartu langsung.</p>
+          <div class="col-md-6 col-lg-3">
+            <div class="lp-step-card">
+              <div class="lp-step-num">02</div>
+              <h5 class="fw-bold mb-2">Induksi &amp; Sertifikat</h5>
+              <p class="small mb-0" style="color:#94a3b8;">Wajib memiliki Sertifikat MCU FIT. Upload sertifikat Induksi (Foto/PDF) untuk diverifikasi &amp; di-Approve oleh Owner atau Admin.</p>
             </div>
           </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-warning-subtle text-warning"><i class="bi bi-calendar2-check"></i></div>
-              <h5 class="fw-bold">Monitoring Masa Berlaku 5 Zona</h5>
-              <p class="small text-muted mb-0">Deteksi dini dokumen kedaluwarsa untuk MCU, Mine Permit, SIMPER, dan SPIP dengan kode warna Merah, Oranye, Kuning, Hijau, dan Abu-abu.</p>
+          <div class="col-md-6 col-lg-3">
+            <div class="lp-step-card">
+              <div class="lp-step-num">03</div>
+              <h5 class="fw-bold mb-2">Mine Permit Berfoto</h5>
+              <p class="small mb-0" style="color:#94a3b8;">Terbuka otomatis setelah MCU FIT &amp; Induksi Approve. Lengkapi identitas + upload pas foto &rarr; Approve Owner/Admin &rarr; Cetak Kartu.</p>
             </div>
           </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-triangle"></i></div>
-              <h5 class="fw-bold">Hazard Report, Inspeksi &amp; BBS</h5>
-              <p class="small text-muted mb-0">Pelaporan Unsafe Action/Condition, inspeksi rutin area tambang, serta kartu observasi Safe Behaviour (12 aktivitas &amp; Stop Work Authority).</p>
-            </div>
-          </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-info-subtle text-info"><i class="bi bi-file-earmark-check"></i></div>
-              <h5 class="fw-bold">Perizinan Kerja Khusus (PTW)</h5>
-              <p class="small text-muted mb-0">8 jenis pekerjaan berisiko tinggi (Hot Work, Confined Space, Working at Height, Lifting, Electrical, B3, dll) dengan 7 tahap persetujuan hingga KTT.</p>
-            </div>
-          </div>
-          <div class="col-md-6 col-lg-4">
-            <div class="lp-feature-card">
-              <div class="lp-feature-icon bg-secondary-subtle text-dark"><i class="bi bi-sliders"></i></div>
-              <h5 class="fw-bold">White-Label &amp; Log Aktivitas</h5>
-              <p class="small text-muted mb-0">Admin dapat mengganti Nama Aplikasi, Logo, Slogan, F.A.Q, &amp; Kontak secara instan serta memantau seluruh jejak audit di menu Log Aktivitas.</p>
+          <div class="col-md-6 col-lg-3">
+            <div class="lp-step-card">
+              <div class="lp-step-num">04</div>
+              <h5 class="fw-bold mb-2">SIMPER Operator</h5>
+              <p class="small mb-0" style="color:#94a3b8;">Wajib memiliki Mine Permit Approve serta melampirkan bukti Test Teori &amp; Test Praktek sesuai unit &rarr; Approve &rarr; Cetak SIMPER.</p>
             </div>
           </div>
         </div>
@@ -193,115 +218,65 @@
     </section>
 
     <!-- 4 Peran Akses -->
-    <section id="lp-peran" class="lp-section lp-section-alt">
+    <section class="lp-section">
       <div class="container">
         <div class="text-center mb-5">
-          <div class="lp-eyebrow">Kontrol Akses Berbasis Peran (RBAC)</div>
-          <h2 class="fw-bold">4 Role Terpisah Sesuai Tanggung Jawab Lapangan</h2>
+          <div class="lp-eyebrow"><i class="bi bi-shield-lock-fill me-1"></i>Role-Based Access Control</div>
+          <h2 class="fw-bold">4 Peran Akses Terpisah &amp; Terkendali</h2>
         </div>
 
         <div class="row g-4">
           <div class="col-md-6 col-xl-3">
             <div class="lp-role-card">
-              <div class="lp-role-stripe" style="background:#7c3aed;"></div>
-              <span class="badge role-pill-Admin rounded-pill px-3 py-2 mb-3"><i class="bi bi-shield-lock me-1"></i>Role Admin</span>
+              <div class="lp-role-stripe" style="background:linear-gradient(90deg,#a855f7,#38bdf8);"></div>
+              <span class="badge rounded-pill px-3 py-2 mb-3" style="background:rgba(168,85,247,0.2);color:#d8b4fe;border:1px solid rgba(168,85,247,0.4);"><i class="bi bi-shield-lock me-1"></i>Role Admin</span>
               <h5 class="fw-bold">Administrator Sistem</h5>
-              <ul class="small text-muted ps-3 mb-0">
-                <li>Edit Nama Aplikasi &amp; Ganti Logo</li>
+              <ul class="small ps-3 mb-0" style="color:#94a3b8;">
+                <li>Rilis seluruh akun role &amp; hapus akun tidak aktif / perusahaan</li>
+                <li>Edit Nama Aplikasi, Logo, F.A.Q &amp; Contact</li>
                 <li>Akses eksklusif <strong>Log Aktivitas</strong></li>
-                <li>Kelola <strong>Edit Profile, F.A.Q, Contact</strong></li>
-                <li>Manajemen Akun &amp; Database Sheet</li>
+                <li>Approval penuh &amp; Administrasi Database</li>
               </ul>
             </div>
           </div>
           <div class="col-md-6 col-xl-3">
             <div class="lp-role-card">
-              <div class="lp-role-stripe" style="background:#1d4ed8;"></div>
-              <span class="badge role-pill-Owner rounded-pill px-3 py-2 mb-3"><i class="bi bi-building-check me-1"></i>Role Owner</span>
+              <div class="lp-role-stripe" style="background:linear-gradient(90deg,#0ea5e9,#38bdf8);"></div>
+              <span class="badge rounded-pill px-3 py-2 mb-3" style="background:rgba(14,165,233,0.2);color:#7dd3fc;border:1px solid rgba(56,189,248,0.4);"><i class="bi bi-building-check me-1"></i>Role Owner</span>
               <h5 class="fw-bold">OHSE Owner / Approver</h5>
-              <ul class="small text-muted ps-3 mb-0">
-                <li>Input &amp; kelola seluruh data OHSE</li>
-                <li>Approval / Reject semua pengajuan</li>
-                <li>Cetak Kartu Permit, SIMPER &amp; Stiker</li>
-                <li>Audit SMKP, Lingkungan &amp; CTMS</li>
+              <ul class="small ps-3 mb-0" style="color:#94a3b8;">
+                <li>Input &amp; kelola seluruh data operasional OHSE</li>
+                <li>Approval Induksi, Mine Permit, SIMPER &amp; PTW</li>
+                <li>Cetak Kartu Permit &amp; SIMPER resmi</li>
+                <li>Audit SMKP, Lingkungan, BBS &amp; CTMS</li>
               </ul>
             </div>
           </div>
           <div class="col-md-6 col-xl-3">
             <div class="lp-role-card">
-              <div class="lp-role-stripe" style="background:#059669;"></div>
-              <span class="badge role-pill-Dokter rounded-pill px-3 py-2 mb-3"><i class="bi bi-heart-pulse me-1"></i>Role Dokter</span>
+              <div class="lp-role-stripe" style="background:linear-gradient(90deg,#10b981,#34d399);"></div>
+              <span class="badge rounded-pill px-3 py-2 mb-3" style="background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(52,211,153,0.4);"><i class="bi bi-heart-pulse me-1"></i>Role Dokter</span>
               <h5 class="fw-bold">Dokter Perusahaan</h5>
-              <ul class="small text-muted ps-3 mb-0">
-                <li>Antrean khusus Verifikasi Hasil MCU</li>
-                <li>Tetapkan Fit to Work / Note / Unfit</li>
-                <li>Input catatan medis &amp; masa berlaku</li>
-                <li>Pantau status kesehatan Manpower</li>
+              <ul class="small ps-3 mb-0" style="color:#94a3b8;">
+                <li>Verifikasi hasil MCU awal &amp; Follow Up</li>
+                <li>Terbitkan Sertifikat FIT otomatis</li>
+                <li>Terbitkan Surat Rujukan Follow Up otomatis</li>
+                <li>Pantau status kesehatan &amp; masa berlaku MCU</li>
               </ul>
             </div>
           </div>
           <div class="col-md-6 col-xl-3">
             <div class="lp-role-card">
-              <div class="lp-role-stripe" style="background:#d97706;"></div>
-              <span class="badge role-pill-Kontraktor rounded-pill px-3 py-2 mb-3"><i class="bi bi-truck me-1"></i>Role Kontraktor</span>
+              <div class="lp-role-stripe" style="background:linear-gradient(90deg,#facc15,#f59e0b);"></div>
+              <span class="badge rounded-pill px-3 py-2 mb-3" style="background:rgba(250,204,21,0.18);color:#fde047;border:1px solid rgba(250,204,21,0.4);"><i class="bi bi-truck me-1"></i>Role Kontraktor</span>
               <h5 class="fw-bold">Mitra Kerja / Pengaju</h5>
-              <ul class="small text-muted ps-3 mb-0">
-                <li>Terbatas pada pengelolaan pengajuan</li>
-                <li>Ajukan MCU, Induksi, Permit, SIMPER, SPIP, PTW &amp; Hazard</li>
-                <li>Data terisolasi khusus perusahaannya</li>
-                <li>Pantau status approval real-time</li>
+              <ul class="small ps-3 mb-0" style="color:#94a3b8;">
+                <li>Ajukan MCU &amp; unggah bukti Follow Up</li>
+                <li>Ajukan Induksi, Mine Permit &amp; SIMPER</li>
+                <li>Cetak Sertifikat FIT, Permit &amp; SIMPER disetujui</li>
+                <li>Data terisolasi aman per perusahaan</li>
               </ul>
             </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Alur Kerja -->
-    <section id="lp-alur" class="lp-section">
-      <div class="container">
-        <div class="text-center mb-5">
-          <div class="lp-eyebrow">Workflow Digital</div>
-          <h2 class="fw-bold">Alur Pengajuan &amp; Verifikasi Terstruktur</h2>
-        </div>
-        <div class="row g-4 text-center">
-          <div class="col-md-3">
-            <div class="lp-step-num">1</div>
-            <h6 class="fw-bold">Pengajuan Kontraktor</h6>
-            <p class="small text-muted">Kontraktor menginput data MCU, Induksi, Permit, SIMPER, SPIP, atau PTW beserta berkas lampiran ke Google Drive.</p>
-          </div>
-          <div class="col-md-3">
-            <div class="lp-step-num">2</div>
-            <h6 class="fw-bold">Verifikasi Medis Dokter</h6>
-            <p class="small text-muted">Khusus MCU, Dokter Perusahaan memeriksa berkas medis dan menetapkan status Fit/Unfit sebelum dapat disetujui.</p>
-          </div>
-          <div class="col-md-3">
-            <div class="lp-step-num">3</div>
-            <h6 class="fw-bold">Approval Owner OHSE</h6>
-            <p class="small text-muted">Owner meninjau kelengkapan &amp; memberikan persetujuan final serta menerbitkan izin/kartu kerja.</p>
-          </div>
-          <div class="col-md-3">
-            <div class="lp-step-num">4</div>
-            <h6 class="fw-bold">Monitoring &amp; Jejak Audit</h6>
-            <p class="small text-muted">Masa berlaku terpantau otomatis dalam 5 zona warna dan setiap aktivitas terekam di Log Aktivitas Admin.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- CTA & Contact -->
-    <section id="lp-kontak" class="pb-5">
-      <div class="container">
-        <div class="lp-cta-box text-center">
-          <h2 class="text-white fw-bold mb-2">Siap Mengelola Keselamatan Tambang Lebih Modern?</h2>
-          <p class="text-white-50 mb-4 mx-auto" style="max-width:560px;">Masuk menggunakan akun Admin, Owner, Dokter, atau Kontraktor Anda untuk mulai menggunakan <span class="dyn-app-name">OHSE Portal</span>.</p>
-          <button type="button" class="lp-btn-primary" onclick="showLoginScreen()">
-            <i class="bi bi-box-arrow-in-right me-1"></i>Masuk ke Portal Sekarang
-          </button>
-          <div class="d-flex flex-wrap justify-content-center gap-4 mt-4 small text-white-50">
-            <span><i class="bi bi-envelope me-1 text-warning"></i><span class="dyn-contact-email">ohse.cam@camcoal.co.id</span></span>
-            <span><i class="bi bi-telephone me-1 text-warning"></i><span class="dyn-contact-phone">+62 541 000 0000</span></span>
-            <span><i class="bi bi-geo-alt me-1 text-warning"></i><span class="dyn-contact-address">Site Loa Kulu, Kalimantan Timur</span></span>
           </div>
         </div>
       </div>
@@ -309,10 +284,92 @@
 
     <footer class="lp-footer">
       <div class="container text-center small">
+        <div class="d-flex flex-wrap justify-content-center gap-4 mb-3" style="color:#94a3b8;">
+          <span><i class="bi bi-envelope text-warning me-1"></i><span class="dyn-contact-email">ohse@perusahaan.co.id</span></span>
+          <span><i class="bi bi-telephone text-info me-1"></i><span class="dyn-contact-phone">+62 21 0000 0000</span></span>
+          <span><i class="bi bi-geo-alt text-warning me-1"></i><span class="dyn-contact-address">Site Operasional</span></span>
+        </div>
         <div class="fw-bold text-white mb-1"><span class="dyn-app-name">OHSE Portal</span><span class="dyn-company-sep"> &mdash; </span><span class="dyn-company-name"></span></div>
         <div class="dyn-footer-text">&copy; Copyright OHSE Portal</div>
       </div>
     </footer>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL INTERAKTIF: PESAN KESELAMATAN K3 KELISTRIKAN                     -->
+  <!-- ====================================================================== -->
+  <div class="modal fade" id="safetyMessageModal" tabindex="-1" aria-labelledby="safetyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content safety-modal-content rounded-4">
+        <div class="modal-header safety-modal-header rounded-top-4">
+          <div class="d-flex align-items-center gap-3">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-3" style="width:44px;height:44px;background:rgba(250,204,21,0.2);border:1.5px solid #facc15;color:#facc15;font-size:22px;">
+              <i class="bi bi-lightning-charge-fill"></i>
+            </span>
+            <div>
+              <h5 class="modal-title fw-bold mb-0 text-white" id="safetyModalLabel">Pesan Keselamatan &mdash; K3 Kelistrikan &amp; Tegangan Tinggi</h5>
+              <div class="small" style="color:#facc15;">Electrical Safety Golden Rules &bull; Utamakan Keselamatan Kerja</div>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="p-3 rounded-3 mb-4 d-flex align-items-center gap-3" style="background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.45);">
+            <i class="bi bi-exclamation-triangle-fill fs-2 text-warning flex-shrink-0"></i>
+            <div class="small" style="color:#fef9c3;">
+              <strong>PERINGATAN TEGANGAN TINGGI:</strong> Energi listrik tidak terlihat dan tidak berbau, namun dapat berakibat fatal dalam hitungan milidetik. Selalu terapkan prinsip <strong>Isolasi &rarr; Kunci (LOTO) &rarr; Uji Tegangan Nol (Test Before Touch)</strong> sebelum bekerja.
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#facc15;"><i class="bi bi-lock-fill me-1"></i>1. Wajib LOTO &amp; Test Before Touch</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Putuskan sumber listrik, pasang gembok &amp; tag pribadi (Lock Out Tag Out), lalu pastikan tegangan benar-benar <strong>0 Volt</strong> menggunakan voltage detector terkalibrasi.</p>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#38bdf8;"><i class="bi bi-broadcast-pin me-1"></i>2. Jarak Aman Tegangan Tinggi</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Patuhi jarak bebas minimum dari kabel udara (SUTM/SUTT). Dilarang mengangkat boom crane, excavator, atau dump vessel di bawah lintasan jaringan listrik.</p>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#facc15;"><i class="bi bi-shield-fill-check me-1"></i>3. APD Isolasi &amp; Proteksi Arc Flash</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Gunakan sarung tangan dielectric sesuai kelas tegangan, sepatu safety insulated (EH), helm Class E, pelindung wajah arc-rated, dan perkakas berisolasi (VDE 1000V).</p>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#38bdf8;"><i class="bi bi-droplet-half me-1"></i>4. Grounding &amp; Area Basah</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Pastikan panel, genset, dan alat listrik portabel dilengkapi ELCB/RCCB (&le;30 mA) serta pembumian (grounding) standar. Hentikan pekerjaan listrik saat hujan atau di genangan air.</p>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#facc15;"><i class="bi bi-file-earmark-check-fill me-1"></i>5. PTW Electrical &amp; Kompetensi</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Pekerjaan instalasi/perbaikan listrik berisiko tinggi wajib mengantongi <strong>Permit to Work (PTW Electrical)</strong>, JSA, dan hanya dilakukan teknisi listrik berwenang.</p>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="safety-rule-card">
+                <div class="fw-bold mb-1" style="color:#38bdf8;"><i class="bi bi-heart-pulse-fill me-1"></i>6. Tanggap Darurat Sengatan Listrik</div>
+                <p class="small mb-0" style="color:#cbd5e1;">Jangan menyentuh korban secara langsung. Matikan sakelar/MCB utama terlebih dahulu, hubungi tim ERG/Klinik segera, dan lakukan pertolongan pertama bila area sudah aman.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top d-flex flex-wrap justify-content-between gap-2" style="border-color:rgba(56,189,248,0.22)!important;">
+          <button type="button" class="lp-btn-ghost py-2 px-3 small" data-bs-dismiss="modal">
+            <i class="bi bi-check2-circle me-1"></i>Saya Paham &amp; Siap Bekerja Aman
+          </button>
+          <button type="button" class="lp-btn-primary py-2 px-4 small" data-bs-dismiss="modal" onclick="showLoginScreen()">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Lanjut ke Akun Login
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ====================================================================== -->
@@ -595,7 +652,7 @@
             <li><a data-route="unit_simper" onclick="navigate('unit_simper')"><i class="bi bi-circle-fill"></i>Unit</a></li>
             <li><a data-route="type_unit" onclick="navigate('type_unit')"><i class="bi bi-circle-fill"></i>Type Unit Simper</a></li>
             <li><a data-route="unit_comm" onclick="navigate('unit_comm')"><i class="bi bi-circle-fill"></i>Unit Commissioning</a></li>
-            <li data-roles="Admin"><a data-route="accounts" onclick="navigate('accounts')"><i class="bi bi-circle-fill"></i>Add Account</a></li>
+            <li data-roles="Admin"><a data-route="accounts" onclick="navigate('accounts')"><i class="bi bi-circle-fill"></i>Manajemen Akun (Rilis/Hapus)</a></li>
           </ul>
         </li>
 
@@ -619,6 +676,7 @@
           <ul id="nav-outstanding" class="nav-content collapse" data-bs-parent="#sidebar-nav">
             <li><a data-route="out_mcu" onclick="navigate('out_mcu')"><i class="bi bi-circle-fill"></i>MCU (Siap Approve)</a></li>
             <li><a data-route="out_induksi" onclick="navigate('out_induksi')"><i class="bi bi-circle-fill"></i>Induction Outstanding</a></li>
+            <li><a data-route="out_permit" onclick="navigate('out_permit')"><i class="bi bi-circle-fill"></i>Mine Permit Outstanding</a></li>
             <li><a data-route="out_spip" onclick="navigate('out_spip')"><i class="bi bi-circle-fill"></i>SPIP Outstanding</a></li>
             <li><a data-route="out_simper" onclick="navigate('out_simper')"><i class="bi bi-circle-fill"></i>Simper Outstanding</a></li>
           </ul>
@@ -668,6 +726,11 @@
 
         <!-- 14. MENU KHUSUS ROLE ADMIN (Branding, Log Aktivitas, Sistem, Profile, FAQ, Contact) -->
         <li class="nav-heading" data-roles="Admin">Menu Khusus Admin</li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="accounts" onclick="navigate('accounts')">
+            <i class="bi bi-people-fill menu-ic"></i><span>Rilis &amp; Kelola Akun</span>
+          </a>
+        </li>
         <li class="nav-item" data-roles="Admin">
           <a class="nav-link" data-route="app_settings" onclick="navigate('app_settings')">
             <i class="bi bi-palette menu-ic"></i><span>Nama &amp; Logo Aplikasi</span>
