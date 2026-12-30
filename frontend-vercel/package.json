@@ -1,0 +1,13 @@
+{
+  "name": "ohse-portal-vercel-frontend",
+  "version": "3.2.0",
+  "description": "OHSE Portal (D'BEST White-Label) Frontend on Vercel connected to Google Apps Script Backend",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  }
+}
