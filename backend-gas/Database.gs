@@ -8,8 +8,8 @@
  */
 
 const DB_CONFIG = {
-  SPREADSHEET_NAME: "D'BEST OHSE Database - PT Cemerlang Asa Mandiri",
-  DRIVE_FOLDER_NAME: "D'BEST Attachments",
+  SPREADSHEET_NAME: 'OHSE Portal Database',
+  DRIVE_FOLDER_NAME: 'OHSE Portal Attachments',
   PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
   PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
   PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
@@ -22,17 +22,17 @@ var _CACHED_SS_ = null;
  * Default pengaturan branding aplikasi (dapat diubah oleh Admin via UI)
  */
 const DEFAULT_APP_SETTINGS = {
-  app_name: "D'BEST",
-  company_name: 'PT Cemerlang Asa Mandiri',
+  app_name: 'OHSE Portal',
+  company_name: 'Perusahaan Anda',
   app_tagline: 'Periksa. Laporkan. Pulang selamat.',
   app_subtitle: 'Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
-  hero_badge: 'OHSE Digital Platform • V3.1',
+  hero_badge: 'OHSE Digital Platform • V3.2',
   logo_url: '',
   primary_color: '#1d4ed8',
-  footer_text: '© Copyright OHSE - PT CAM Development ICT 2026 V3 OZU · Google Apps Script',
-  contact_email: 'ohse.cam@camcoal.co.id',
+  footer_text: '© Copyright OHSE Portal · Integrated Safety System',
+  contact_email: 'ohse@perusahaan.co.id',
   contact_phone: '+62 541 000 0000',
-  contact_address: 'Site Loa Kulu, Kutai Kartanegara, Kalimantan Timur',
+  contact_address: 'Site Operasional',
   faq_json: JSON.stringify([
     {
       q: "Apa itu sistem OHSE ini dan siapa saja penggunanya?",
