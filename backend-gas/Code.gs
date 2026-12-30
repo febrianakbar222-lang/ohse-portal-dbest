@@ -48,8 +48,8 @@ function doGet(e) {
     const cfg = getAppSettingsMap();
     return jsonResponse_({
       ok: true,
-      service: (cfg.app_name || "D'BEST") + ' GAS JSON API Backend',
-      company: cfg.company_name || 'PT Cemerlang Asa Mandiri',
+      service: (cfg.app_name || 'OHSE Portal') + ' GAS JSON API Backend',
+      company: cfg.company_name || '',
       version: '3.2 (GAS Backend + Vercel Frontend)',
       timestamp: new Date().toISOString()
     });
