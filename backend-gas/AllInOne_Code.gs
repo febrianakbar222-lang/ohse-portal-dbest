@@ -1,8 +1,13 @@
-/** OHSE Portal — ALL-IN-ONE Google Apps Script Backend (V3.3 Full MCU Workflow) */
+// ============================================================================
+// OHSE PORTAL V3.4 — ALL-IN-ONE GOOGLE APPS SCRIPT BACKEND
+// Gabungan Database.gs + Auth.gs + Code.gs (Tempel ke Code.gs tunggal)
+// ============================================================================
+
+// >>>>>>>>>> Database.gs <<<<<<<<<<
 
 /**
  * ============================================================================
- * D'BEST | PT Cemerlang Asa Mandiri — Google Sheets Database Engine (V3.1 RBAC)
+ * D'BEST | PT Owner Utama — Google Sheets Database Engine (V3.1 RBAC)
  * File: Database.gs
  * ============================================================================
  * Mengelola seluruh tabel (25 sheet) termasuk AppSettings (Branding/Logo/FAQ),
@@ -15,7 +20,7 @@ const DB_CONFIG = {
   PROP_SS_ID: 'DBEST_SPREADSHEET_ID',
   PROP_FOLDER_ID: 'DBEST_DRIVE_FOLDER_ID',
   PROP_SCHEMA_VER: 'DBEST_SCHEMA_VER',
-  CURRENT_SCHEMA_VER: '3.3'
+  CURRENT_SCHEMA_VER: '3.4'
 };
 
 var _CACHED_SS_ = null;
@@ -27,13 +32,13 @@ const DEFAULT_APP_SETTINGS = {
   app_name: 'OHSE Portal',
   company_name: 'Perusahaan Anda',
   app_tagline: 'Periksa. Laporkan. Pulang selamat.',
-  app_subtitle: 'Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.',
-  hero_badge: 'OHSE Digital Platform • V3.2',
+  app_subtitle: 'Platform digital terpadu K3, Kesehatan Kerja & Kelistrikan — kelola MCU Dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, PTW, dan Audit SMKP dalam satu sistem.',
+  hero_badge: 'OHSE Digital Safety Platform • V3.4',
   logo_url: '',
-  primary_color: '#1d4ed8',
+  primary_color: '#0ea5e9',
   footer_text: '© Copyright OHSE Portal · Integrated Safety System',
-  contact_email: 'ohse@perusahaan.co.id',
-  contact_phone: '+62 541 000 0000',
+  contact_email: 'ohse@perusahaan.id',
+  contact_phone: '+62 000 0000 0000',
   contact_address: 'Site Operasional',
   faq_json: JSON.stringify([
     {
@@ -95,20 +100,25 @@ const DB_SCHEMAS = {
   Induksi: [
     'id', 'no_registrasi', 'tanggal', 'title', 'perusahaan',
     'form_pengajuan', 'jumlah_peserta', 'status', 'catatan',
-    'file_url', 'creator', 'created_at'
+    'file_url', 'creator', 'created_at',
+    'no_sertifikat_mcu', 'mcu_id', 'nama_karyawan', 'nik', 'noid',
+    'jabatan', 'departemen', 'sertifikat_induksi_url', 'approved_by', 'approved_at'
   ],
   MinePermit: [
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
     'jabatan', 'departemen', 'perusahaan', 'subcontractor',
     'type_card', 'gol_darah', 'phone', 'expired_date', 'status',
     'catatan', 'file_url', 'creator', 'created_at',
-    'no_sertifikat_mcu', 'mcu_id'
+    'no_sertifikat_mcu', 'mcu_id', 'induksi_id', 'no_induksi',
+    'tanggal_lahir', 'emergency_contact', 'foto_url', 'approved_by', 'approved_at'
   ],
   Simper: [
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'nik',
     'jabatan', 'departemen', 'perusahaan', 'jenis_sim', 'simpol',
     'unit_authority', 'expired_date', 'nilai_p2h', 'nilai_praktek',
-    'status', 'jenis_pengajuan', 'remarks', 'file_url', 'creator', 'created_at'
+    'status', 'jenis_pengajuan', 'remarks', 'file_url', 'creator', 'created_at',
+    'mine_permit_id', 'no_mine_permit', 'foto_url',
+    'bukti_teori_url', 'bukti_praktek_url', 'approved_by', 'approved_at'
   ],
   Authority: [
     'id', 'no_registrasi', 'tanggal', 'noid', 'nama', 'jabatan',
@@ -504,17 +514,17 @@ function seedInitialData_(ss, clearExisting) {
     sh.getRange(sh.getLastRow() + 1, 1, matrix.length, headers.length).setValues(matrix);
   };
 
-  // 1. 4 Role Akun Demo (Admin, Owner, Dokter, Kontraktor)
+  // 1. 4 Role Akun Demo General (Admin, Owner, Dokter, Kontraktor)
   seedBulk('Users', [
     {
       id: 'USR-001',
       nama: 'Admin Sistem OHSE',
-      email: 'admin@camcoal.co.id',
+      email: 'admin@ohseportal.id',
       password_hash: hashPassword_('Admin2026!', 'salt_adm_01'),
       salt: 'salt_adm_01',
       role: 'Admin',
-      perusahaan: 'PT Cemerlang Asa Mandiri',
-      email_pjo: 'pjo.cam@camcoal.co.id',
+      perusahaan: 'PT Owner Utama',
+      email_pjo: 'pjo@ohseportal.id',
       departemen: 'ICT & OHSE',
       jabatan: 'System Administrator',
       phone: '0812-0000-0001',
@@ -522,13 +532,13 @@ function seedInitialData_(ss, clearExisting) {
     },
     {
       id: 'USR-002',
-      nama: 'OHSE CAM (Owner)',
-      email: 'owner@camcoal.co.id',
+      nama: 'OHSE Owner',
+      email: 'owner@ohseportal.id',
       password_hash: hashPassword_('Owner2026!', 'salt_own_02'),
       salt: 'salt_own_02',
       role: 'Owner',
-      perusahaan: 'PT Cemerlang Asa Mandiri',
-      email_pjo: 'ktt.cam@camcoal.co.id',
+      perusahaan: 'PT Owner Utama',
+      email_pjo: 'ktt@ohseportal.id',
       departemen: 'OHSE',
       jabatan: 'OHSE Coordinator / Approver',
       phone: '0812-0000-0002',
@@ -537,12 +547,12 @@ function seedInitialData_(ss, clearExisting) {
     {
       id: 'USR-003',
       nama: 'dr. Hendra Wijaya',
-      email: 'dokter@camcoal.co.id',
+      email: 'dokter@ohseportal.id',
       password_hash: hashPassword_('Dokter2026!', 'salt_doc_03'),
       salt: 'salt_doc_03',
       role: 'Dokter',
-      perusahaan: 'PT Cemerlang Asa Mandiri',
-      email_pjo: 'ohse.cam@camcoal.co.id',
+      perusahaan: 'PT Owner Utama',
+      email_pjo: 'ohse@ohseportal.id',
       departemen: 'Klinik & Kesehatan Kerja',
       jabatan: 'Dokter Perusahaan (HIPERKES)',
       phone: '0812-0000-0003',
@@ -550,13 +560,13 @@ function seedInitialData_(ss, clearExisting) {
     },
     {
       id: 'USR-004',
-      nama: 'Admin HSE Mitra Tambang',
-      email: 'kontraktor@camcoal.co.id',
+      nama: 'Admin HSE Mitra Kontraktor A',
+      email: 'kontraktor@ohseportal.id',
       password_hash: hashPassword_('Kontraktor2026!', 'salt_kon_04'),
       salt: 'salt_kon_04',
       role: 'Kontraktor',
-      perusahaan: 'PT Mitra Tambang Sejahtera',
-      email_pjo: 'pjo.mts@camcoal.co.id',
+      perusahaan: 'PT Mitra Kontraktor A',
+      email_pjo: 'pjo.mka@ohseportal.id',
       departemen: 'HSE Kontraktor',
       jabatan: 'HSE Admin Pengajuan',
       phone: '0812-0000-0004',
@@ -564,13 +574,12 @@ function seedInitialData_(ss, clearExisting) {
     }
   ]);
 
-  // 2. Perusahaan
+  // 2. Perusahaan (General - dapat ditambah/dihapus Admin)
   seedBulk('Perusahaan', [
-    { id: 'CORP-01', nama: 'PT Cemerlang Asa Mandiri', kode: 'CAM', kategori: 'Owner / Pemegang IUP', pic: 'OHSE CAM (Owner)', status: 'Aktif' },
-    { id: 'CORP-02', nama: 'PT Mitra Tambang Sejahtera', kode: 'MTS', kategori: 'Kontraktor Mining', pic: 'Budi Santoso', status: 'Aktif' },
-    { id: 'CORP-03', nama: 'PT Kalimantan Hauling Mandiri', kode: 'KHM', kategori: 'Kontraktor Hauling', pic: 'Rudi Hartono', status: 'Aktif' },
-    { id: 'CORP-04', nama: 'PT Borneo Energi Perkasa', kode: 'BEP', kategori: 'Subkontraktor Fuel & Support', pic: 'Siti Rahma', status: 'Aktif' },
-    { id: 'CORP-05', nama: 'PT Nusantara Geoteknik Solusi', kode: 'NGS', kategori: 'Konsultan Geotek & Survei', pic: 'Andi Wijaya', status: 'Aktif' }
+    { id: 'CORP-01', nama: 'PT Owner Utama', kode: 'OWN', kategori: 'Owner / Pemegang IUP', pic: 'OHSE Owner', status: 'Aktif' },
+    { id: 'CORP-02', nama: 'PT Mitra Kontraktor A', kode: 'MKA', kategori: 'Kontraktor Mining', pic: 'Budi Santoso', status: 'Aktif' },
+    { id: 'CORP-03', nama: 'PT Mitra Kontraktor B', kode: 'MKB', kategori: 'Kontraktor Hauling', pic: 'Rudi Hartono', status: 'Aktif' },
+    { id: 'CORP-04', nama: 'PT Mitra Support C', kode: 'MSC', kategori: 'Subkontraktor Support', pic: 'Siti Rahma', status: 'Aktif' }
   ]);
 
   // 3. Master Unit
@@ -588,13 +597,13 @@ function seedInitialData_(ss, clearExisting) {
   seedBulk('MCU', [
     {
       id: 'MCU-001', no_registrasi: 'MCU/2026/12/0001', tanggal_mcu: dateOffsetStr_(-20),
-      title: 'MCU Berkala Tahunan', perusahaan: 'PT Cemerlang Asa Mandiri',
+      title: 'MCU Berkala Tahunan', perusahaan: 'PT Owner Utama',
       jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(345), hasil: 'Fit to Work',
       status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
       catatan_dokter: 'Hasil lab, EKG, & audiometri normal. Layak kerja penuh.',
       verified_at: dateOffsetStr_(-19), status: 'Sertifikat Terbit (FIT)',
       catatan: 'Pengajuan MCU berkala', creator: 'Admin Sistem OHSE',
-      nama_karyawan: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'CAM-0101',
+      nama_karyawan: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'OWN-0101',
       jabatan: 'Safety Inspector', departemen: 'OHSE', klinik_pemeriksa: 'RS Siloam Balikpapan',
       no_sertifikat: 'CERT-MCU/2026/12/0001', no_rujukan: '',
       catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
@@ -606,120 +615,166 @@ function seedInitialData_(ss, clearExisting) {
     },
     {
       id: 'MCU-002', no_registrasi: 'MCU/2026/12/0002', tanggal_mcu: dateOffsetStr_(-4),
-      title: 'MCU Berkala Operator', perusahaan: 'PT Mitra Tambang Sejahtera',
+      title: 'MCU Berkala Operator', perusahaan: 'PT Mitra Kontraktor A',
       jumlah_manpower: '1', tanggal_expired: dateOffsetStr_(360), hasil: 'Fit to Work',
       status_medis: 'FIT', dokter_pemeriksa: 'dr. Hendra Wijaya',
       catatan_dokter: 'Kondisi kesehatan baik, sertifikat MCU diterbitkan.',
       verified_at: dateOffsetStr_(-3), status: 'Sertifikat Terbit (FIT)',
-      catatan: 'Siap digunakan untuk pengajuan Mine Permit', creator: 'Admin HSE Mitra Tambang',
-      nama_karyawan: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MTS-0214',
+      catatan: 'Siap digunakan untuk pengajuan Mine Permit', creator: 'Admin HSE Mitra Kontraktor A',
+      nama_karyawan: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MKA-0214',
       jabatan: 'Operator Excavator', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
       no_sertifikat: 'CERT-MCU/2026/12/0002', no_rujukan: '',
       catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
       followup_count: '0',
       riwayat_json: JSON.stringify([
-        { waktu: dateOffsetStr_(-4), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU Operator Excavator' },
+        { waktu: dateOffsetStr_(-4), aktor: 'Admin HSE Mitra Kontraktor A', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU Operator Excavator' },
         { waktu: dateOffsetStr_(-3), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FIT', nomor: 'CERT-MCU/2026/12/0002', catatan: 'Fit to Work.' }
       ])
     },
     {
       id: 'MCU-003', no_registrasi: 'MCU/2026/12/0003', tanggal_mcu: dateOffsetStr_(-3),
-      title: 'MCU Karyawan Baru', perusahaan: 'PT Mitra Tambang Sejahtera',
+      title: 'MCU Karyawan Baru', perusahaan: 'PT Mitra Kontraktor A',
       jumlah_manpower: '1', tanggal_expired: '', hasil: 'Follow Up',
       status_medis: 'Follow Up', dokter_pemeriksa: 'dr. Hendra Wijaya',
       catatan_dokter: 'Tekanan darah 160/100 mmHg. Wajib konsul penyakit dalam & cek ulang TD.',
       verified_at: dateOffsetStr_(-2), status: 'Perlu Follow Up',
-      catatan: 'Pengajuan MCU karyawan baru', creator: 'Admin HSE Mitra Tambang',
-      nama_karyawan: 'Slamet Riyadi', nik: '6402012203930099', noid: 'MTS-0318',
+      catatan: 'Pengajuan MCU karyawan baru', creator: 'Admin HSE Mitra Kontraktor A',
+      nama_karyawan: 'Slamet Riyadi', nik: '6402012203930099', noid: 'MKA-0318',
       jabatan: 'Helper Produksi', departemen: 'Produksi', klinik_pemeriksa: 'Klinik Medika Utama',
       no_sertifikat: '', no_rujukan: 'RUJ-MCU/2026/12/0001',
       catatan_follow_up: 'Tekanan darah tinggi (160/100). Lampirkan surat keterangan dokter spesialis penyakit dalam & hasil kontrol tekanan darah terbaru.',
       followup_file_url: '', followup_catatan_kontraktor: '',
       followup_count: '0',
       riwayat_json: JSON.stringify([
-        { waktu: dateOffsetStr_(-3), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal' },
+        { waktu: dateOffsetStr_(-3), aktor: 'Admin HSE Mitra Kontraktor A', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal' },
         { waktu: dateOffsetStr_(-2), aktor: 'dr. Hendra Wijaya', role: 'Dokter', aksi: 'FOLLOW_UP', nomor: 'RUJ-MCU/2026/12/0001', catatan: 'Tekanan darah tinggi, wajib follow up spesialis.' }
       ])
     },
     {
       id: 'MCU-004', no_registrasi: 'MCU/2026/12/0004', tanggal_mcu: dateOffsetStr_(-1),
-      title: 'MCU Pra-Kerja Driver DT', perusahaan: 'PT Mitra Tambang Sejahtera',
+      title: 'MCU Pra-Kerja Driver DT', perusahaan: 'PT Mitra Kontraktor A',
       jumlah_manpower: '1', tanggal_expired: '', hasil: 'Menunggu Pemeriksaan',
       status_medis: 'Menunggu Dokter', dokter_pemeriksa: '', catatan_dokter: '', verified_at: '',
       status: 'Menunggu Verifikasi Dokter', catatan: 'Lampiran hasil lab klinik rekanan terlampir',
-      creator: 'Admin HSE Mitra Tambang',
-      nama_karyawan: 'Bambang Susilo', nik: '6402011109920045', noid: 'MTS-0412',
+      creator: 'Admin HSE Mitra Kontraktor A',
+      nama_karyawan: 'Bambang Susilo', nik: '6402011109920045', noid: 'MKA-0412',
       jabatan: 'Driver DT', departemen: 'Hauling', klinik_pemeriksa: 'Prodia Samarinda',
       no_sertifikat: '', no_rujukan: '',
       catatan_follow_up: '', followup_file_url: '', followup_catatan_kontraktor: '',
       followup_count: '0',
       riwayat_json: JSON.stringify([
-        { waktu: dateOffsetStr_(-1), aktor: 'Admin HSE Mitra Tambang', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal untuk diverifikasi dokter' }
+        { waktu: dateOffsetStr_(-1), aktor: 'Admin HSE Mitra Kontraktor A', role: 'Kontraktor', aksi: 'PENGAJUAN', catatan: 'Pengajuan MCU awal untuk diverifikasi dokter' }
       ])
     }
   ]);
 
   // 5. Manpower
   seedBulk('Manpower', [
-    { id: 'MP-001', no_registrasi: 'REG-2026-001', nama: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'CAM-0101', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', departemen: 'OHSE', jabatan: 'Safety Inspector', tanggal_lahir: '1991-05-12', gol_darah: 'O', phone: '0812-5555-0101', emergency_contact: '0813-5555-0101', hasil_mcu: 'Fit to Work', status_mcu: 'Valid', expired_mcu: dateOffsetStr_(150), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Aktif site Loa Kulu', pelanggaran: '0' },
-    { id: 'MP-002', no_registrasi: 'REG-2026-002', nama: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MTS-0214', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', departemen: 'Produksi', jabatan: 'Operator Excavator', tanggal_lahir: '1988-08-15', gol_darah: 'A', phone: '0812-5555-0102', emergency_contact: '0813-5555-0102', hasil_mcu: 'Fit with Note', status_mcu: 'Kritis', expired_mcu: dateOffsetStr_(18), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Kontrol tekanan darah rutin', pelanggaran: '0' },
-    { id: 'MP-003', no_registrasi: 'REG-2026-003', nama: 'Hendra Saputra', nik: '6402012203930003', noid: 'KHM-0311', perusahaan: 'PT Kalimantan Hauling Mandiri', subcontractor: '-', departemen: 'Hauling', jabatan: 'Driver DT', tanggal_lahir: '1993-03-22', gol_darah: 'B', phone: '0812-5555-0103', emergency_contact: '0813-5555-0103', hasil_mcu: 'Fit to Work', status_mcu: 'Expired', expired_mcu: dateOffsetStr_(-10), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Wajib MCU ulang sebelum operasi', pelanggaran: '1' },
-    { id: 'MP-004', no_registrasi: 'REG-2026-004', nama: 'Rina Marlina', nik: '6402010511950004', noid: 'CAM-0108', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', departemen: 'Environment', jabatan: 'Enviro Officer', tanggal_lahir: '1995-11-05', gol_darah: 'AB', phone: '0812-5555-0104', emergency_contact: '0813-5555-0104', hasil_mcu: 'Fit to Work', status_mcu: 'Waspada', expired_mcu: dateOffsetStr_(45), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Monitoring kualitas air & limbah B3', pelanggaran: '0' },
-    { id: 'MP-005', no_registrasi: 'REG-2025-119', nama: 'Wahyu Pratama', nik: '6402011801900005', noid: 'MTS-0402', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', departemen: 'Maintenance', jabatan: 'Mekanik', tanggal_lahir: '1990-01-18', gol_darah: 'O', phone: '0812-5555-0105', emergency_contact: '0813-5555-0105', hasil_mcu: 'Unfit Temporary', status_mcu: 'Nonaktif', expired_mcu: '', aktif: 'Tidak aktif', status_pengajuan: 'Nonaktif', catatan: 'Resign per Q4', pelanggaran: '0' }
+    { id: 'MP-001', no_registrasi: 'REG-2026-001', nama: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'OWN-0101', perusahaan: 'PT Owner Utama', subcontractor: '-', departemen: 'OHSE', jabatan: 'Safety Inspector', tanggal_lahir: '1991-05-12', gol_darah: 'O', phone: '0812-5555-0101', emergency_contact: '0813-5555-0101', hasil_mcu: 'Fit to Work', status_mcu: 'Valid', expired_mcu: dateOffsetStr_(150), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Aktif site operasional', pelanggaran: '0' },
+    { id: 'MP-002', no_registrasi: 'REG-2026-002', nama: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MKA-0214', perusahaan: 'PT Mitra Kontraktor A', subcontractor: '-', departemen: 'Produksi', jabatan: 'Operator Excavator', tanggal_lahir: '1988-08-15', gol_darah: 'A', phone: '0812-5555-0102', emergency_contact: '0813-5555-0102', hasil_mcu: 'Fit with Note', status_mcu: 'Kritis', expired_mcu: dateOffsetStr_(18), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Kontrol tekanan darah rutin', pelanggaran: '0' },
+    { id: 'MP-003', no_registrasi: 'REG-2026-003', nama: 'Hendra Saputra', nik: '6402012203930003', noid: 'MKB-0311', perusahaan: 'PT Mitra Kontraktor B', subcontractor: '-', departemen: 'Hauling', jabatan: 'Driver DT', tanggal_lahir: '1993-03-22', gol_darah: 'B', phone: '0812-5555-0103', emergency_contact: '0813-5555-0103', hasil_mcu: 'Fit to Work', status_mcu: 'Expired', expired_mcu: dateOffsetStr_(-10), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Wajib MCU ulang sebelum operasi', pelanggaran: '1' },
+    { id: 'MP-004', no_registrasi: 'REG-2026-004', nama: 'Rina Marlina', nik: '6402010511950004', noid: 'OWN-0108', perusahaan: 'PT Owner Utama', subcontractor: '-', departemen: 'Environment', jabatan: 'Enviro Officer', tanggal_lahir: '1995-11-05', gol_darah: 'AB', phone: '0812-5555-0104', emergency_contact: '0813-5555-0104', hasil_mcu: 'Fit to Work', status_mcu: 'Waspada', expired_mcu: dateOffsetStr_(45), aktif: 'Aktif', status_pengajuan: 'Approve', catatan: 'Monitoring kualitas air & limbah B3', pelanggaran: '0' },
+    { id: 'MP-005', no_registrasi: 'REG-2025-119', nama: 'Wahyu Pratama', nik: '6402011801900005', noid: 'MKA-0402', perusahaan: 'PT Mitra Kontraktor A', subcontractor: '-', departemen: 'Maintenance', jabatan: 'Mekanik', tanggal_lahir: '1990-01-18', gol_darah: 'O', phone: '0812-5555-0105', emergency_contact: '0813-5555-0105', hasil_mcu: 'Unfit Temporary', status_mcu: 'Nonaktif', expired_mcu: '', aktif: 'Tidak aktif', status_pengajuan: 'Nonaktif', catatan: 'Resign per Q4', pelanggaran: '0' }
   ]);
 
-  // 6. Induksi
+  // 6. Induksi (Terhubung dengan Sertifikat MCU FIT -> syarat Mine Permit)
   seedBulk('Induksi', [
-    { id: 'IND-001', no_registrasi: 'IND/CAM/2026/011', tanggal: dateOffsetStr_(-25), title: 'Induksi Karyawan Baru & Kontraktor', perusahaan: 'PT Mitra Tambang Sejahtera', form_pengajuan: 'Induksi Umum', jumlah_peserta: '14', status: 'Approve', catatan: 'Selesai ujian induksi', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'IND-002', no_registrasi: 'IND/MTS/2026/019', tanggal: dateOffsetStr_(-3), title: 'Induksi Re-Entry Pasca Cuti', perusahaan: 'PT Mitra Tambang Sejahtera', form_pengajuan: 'Re-Induction', jumlah_peserta: '5', status: 'Open', catatan: 'Menunggu persetujuan Owner', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'IND-003', no_registrasi: 'IND/NGS/2026/022', tanggal: dateOffsetStr_(-1), title: 'Induksi Visitor & Survei Geoteknik', perusahaan: 'PT Nusantara Geoteknik Solusi', form_pengajuan: 'Induksi Visitor', jumlah_peserta: '3', status: 'Open', catatan: 'Jadwal lapangan besok', creator: 'OHSE CAM (Owner)' }
+    {
+      id: 'IND-001', no_registrasi: 'IND/2026/12/0001', tanggal: dateOffsetStr_(-18),
+      title: 'Induksi Karyawan Baru & Keselamatan Area Kerja', perusahaan: 'PT Owner Utama',
+      form_pengajuan: 'Induksi Umum', jumlah_peserta: '1', status: 'Approve',
+      catatan: 'Lulus ujian induksi K3 & kelistrikan', file_url: 'https://drive.google.com/file/d/sample-ind-1/view',
+      creator: 'Admin Sistem OHSE', no_sertifikat_mcu: 'CERT-MCU/2026/12/0001', mcu_id: 'MCU-001',
+      nama_karyawan: 'Ahmad Fauzi', nik: '6402011205910001', noid: 'OWN-0101',
+      jabatan: 'Safety Inspector', departemen: 'OHSE',
+      sertifikat_induksi_url: 'https://drive.google.com/file/d/sample-ind-1/view',
+      approved_by: 'OHSE Owner', approved_at: dateOffsetStr_(-18)
+    },
+    {
+      id: 'IND-002', no_registrasi: 'IND/2026/12/0002', tanggal: dateOffsetStr_(-2),
+      title: 'Induksi Umum Operator Kontraktor', perusahaan: 'PT Mitra Kontraktor A',
+      form_pengajuan: 'Induksi Umum', jumlah_peserta: '1', status: 'Approve',
+      catatan: 'Sertifikat induksi terlampir & disetujui', file_url: 'https://drive.google.com/file/d/sample-ind-2/view',
+      creator: 'Admin HSE Mitra Kontraktor A', no_sertifikat_mcu: 'CERT-MCU/2026/12/0002', mcu_id: 'MCU-002',
+      nama_karyawan: 'Dedi Kurniawan', nik: '6402011508880002', noid: 'MKA-0214',
+      jabatan: 'Operator Excavator', departemen: 'Produksi',
+      sertifikat_induksi_url: 'https://drive.google.com/file/d/sample-ind-2/view',
+      approved_by: 'OHSE Owner', approved_at: dateOffsetStr_(-2)
+    }
   ]);
 
-  // 7. Mine Permit (Terhubung dengan Sertifikat MCU FIT)
+  // 7. Mine Permit (Wajib MCU FIT + Induksi Approve + Pas Foto)
   seedBulk('MinePermit', [
-    { id: 'MPM-001', no_registrasi: 'MP/CAM/2026/001', tanggal: dateOffsetStr_(-18), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101', expired_date: dateOffsetStr_(345), status: 'Approve', catatan: 'Terbit berdasarkan Sertifikat MCU FIT', creator: 'OHSE CAM (Owner)', no_sertifikat_mcu: 'CERT-MCU/2026/12/0001', mcu_id: 'MCU-001' },
-    { id: 'MPM-002', no_registrasi: 'MP/MTS/2026/014', tanggal: dateOffsetStr_(-2), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102', expired_date: dateOffsetStr_(360), status: 'Open', catatan: 'Pengajuan Mine Permit menggunakan Sertifikat MCU FIT', creator: 'Admin HSE Mitra Tambang', no_sertifikat_mcu: 'CERT-MCU/2026/12/0002', mcu_id: 'MCU-002' }
+    {
+      id: 'MPM-001', no_registrasi: 'MP/2026/12/0001', tanggal: dateOffsetStr_(-17),
+      noid: 'OWN-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001',
+      jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Owner Utama',
+      subcontractor: '-', type_card: 'Full Access', gol_darah: 'O', phone: '0812-5555-0101',
+      expired_date: dateOffsetStr_(345), status: 'Approve', catatan: 'Terbit berdasarkan MCU FIT & Induksi Approve',
+      file_url: '', creator: 'OHSE Owner', no_sertifikat_mcu: 'CERT-MCU/2026/12/0001', mcu_id: 'MCU-001',
+      induksi_id: 'IND-001', no_induksi: 'IND/2026/12/0001', tanggal_lahir: '1991-05-12',
+      emergency_contact: '0813-5555-0101', foto_url: '', approved_by: 'OHSE Owner', approved_at: dateOffsetStr_(-17)
+    },
+    {
+      id: 'MPM-002', no_registrasi: 'MP/2026/12/0002', tanggal: dateOffsetStr_(-1),
+      noid: 'MKA-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002',
+      jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Kontraktor A',
+      subcontractor: '-', type_card: 'Mining Area', gol_darah: 'A', phone: '0812-5555-0102',
+      expired_date: dateOffsetStr_(360), status: 'Approve', catatan: 'Mine Permit aktif, siap pengajuan SIMPER',
+      file_url: '', creator: 'Admin HSE Mitra Kontraktor A', no_sertifikat_mcu: 'CERT-MCU/2026/12/0002', mcu_id: 'MCU-002',
+      induksi_id: 'IND-002', no_induksi: 'IND/2026/12/0002', tanggal_lahir: '1988-08-15',
+      emergency_contact: '0813-5555-0102', foto_url: '', approved_by: 'OHSE Owner', approved_at: dateOffsetStr_(-1)
+    }
   ]);
 
-  // 8. SIMPER
+  // 8. SIMPER (Wajib Mine Permit Approve + Bukti Test Teori & Praktek)
   seedBulk('Simper', [
-    { id: 'SMP-001', no_registrasi: 'SIMPER/CAM/2026/001', tanggal: dateOffsetStr_(-30), noid: 'CAM-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001', jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Cemerlang Asa Mandiri', jenis_sim: 'SIM A', simpol: '9105-6402-001122', unit_authority: 'LV 4x4 (Full)', expired_date: dateOffsetStr_(140), nilai_p2h: '92', nilai_praktek: '90', status: 'Approve', jenis_pengajuan: 'Baru', remarks: 'Lulus DDT & Praktek', creator: 'OHSE CAM (Owner)' },
-    { id: 'SMP-002', no_registrasi: 'SIMPER/MTS/2026/008', tanggal: dateOffsetStr_(-12), noid: 'MTS-0214', nama: 'Dedi Kurniawan', nik: '6402011508880002', jabatan: 'Operator Excavator', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', jenis_sim: 'SIM BII Umum', simpol: '8808-6402-004411', unit_authority: 'Excavator PC 300', expired_date: dateOffsetStr_(25), nilai_p2h: '88', nilai_praktek: '86', status: 'Approve', jenis_pengajuan: 'Perpanjangan', remarks: 'Siap cetak kartu', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'SMP-003', no_registrasi: 'SIMPER/MTS/2026/015', tanggal: dateOffsetStr_(-2), noid: 'MTS-0318', nama: 'Slamet Riyadi', nik: '6402012203930099', jabatan: 'Operator DT', departemen: 'Hauling', perusahaan: 'PT Mitra Tambang Sejahtera', jenis_sim: 'SIM BII Umum', simpol: '9303-6402-009911', unit_authority: 'DT 10 Roda Hino 500', expired_date: dateOffsetStr_(200), nilai_p2h: '85', nilai_praktek: '84', status: 'Open', jenis_pengajuan: 'Penambahan', remarks: 'Menunggu approval Owner', creator: 'Admin HSE Mitra Tambang' }
+    {
+      id: 'SMP-001', no_registrasi: 'SIMPER/2026/12/0001', tanggal: dateOffsetStr_(-15),
+      noid: 'OWN-0101', nama: 'Ahmad Fauzi', nik: '6402011205910001',
+      jabatan: 'Safety Inspector', departemen: 'OHSE', perusahaan: 'PT Owner Utama',
+      jenis_sim: 'SIM A', simpol: '9105-6402-001122', unit_authority: 'LV 4x4 (Full)',
+      expired_date: dateOffsetStr_(345), nilai_p2h: '92', nilai_praktek: '90',
+      status: 'Approve', jenis_pengajuan: 'Baru', remarks: 'Lulus test teori & praktek LV 4x4',
+      file_url: '', creator: 'OHSE Owner', mine_permit_id: 'MPM-001', no_mine_permit: 'MP/2026/12/0001',
+      foto_url: '', bukti_teori_url: 'https://drive.google.com/file/d/sample-teori-1/view',
+      bukti_praktek_url: 'https://drive.google.com/file/d/sample-praktek-1/view',
+      approved_by: 'OHSE Owner', approved_at: dateOffsetStr_(-15)
+    }
   ]);
 
   // 9. Authority
   seedBulk('Authority', [
-    { id: 'AUT-001', no_registrasi: 'AUTH/CAM/2026/001', tanggal: dateOffsetStr_(-100), noid: 'CAM-0101', nama: 'Ahmad Fauzi', jabatan: 'Safety Inspector', perusahaan: 'PT Cemerlang Asa Mandiri', klasifikasi: 'Pengawas Operasional Pertama (POP)', sertifikasi: 'Sertifikat POP BNSP', expired_date: dateOffsetStr_(210), status: 'Approve', remarks: 'Berlaku nasional', creator: 'OHSE CAM (Owner)' },
-    { id: 'AUT-002', no_registrasi: 'AUTH/MTS/2026/004', tanggal: dateOffsetStr_(-200), noid: 'MTS-0214', nama: 'Dedi Kurniawan', jabatan: 'Operator Excavator', perusahaan: 'PT Mitra Tambang Sejahtera', klasifikasi: 'LOTO & Working at Height', sertifikasi: 'Sertifikat LOTO Internal', expired_date: dateOffsetStr_(20), status: 'Approve', remarks: 'Jadwalkan refreshment', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'AUT-003', no_registrasi: 'AUTH/BEP/2025/012', tanggal: dateOffsetStr_(-360), noid: 'BEP-0402', nama: 'Wahyu Pratama', jabatan: 'Mekanik', perusahaan: 'PT Borneo Energi Perkasa', klasifikasi: 'Welder / Hot Work', sertifikasi: 'Sertifikat Welder 3G', expired_date: dateOffsetStr_(-8), status: 'Open', remarks: 'Expired - perlu re-sertifikasi', creator: 'OHSE CAM (Owner)' }
+    { id: 'AUT-001', no_registrasi: 'AUTH/OWN/2026/001', tanggal: dateOffsetStr_(-100), noid: 'OWN-0101', nama: 'Ahmad Fauzi', jabatan: 'Safety Inspector', perusahaan: 'PT Owner Utama', klasifikasi: 'Pengawas Operasional Pertama (POP)', sertifikasi: 'Sertifikat POP BNSP', expired_date: dateOffsetStr_(210), status: 'Approve', remarks: 'Berlaku nasional', creator: 'OHSE Owner' },
+    { id: 'AUT-002', no_registrasi: 'AUTH/MKA/2026/004', tanggal: dateOffsetStr_(-200), noid: 'MKA-0214', nama: 'Dedi Kurniawan', jabatan: 'Operator Excavator', perusahaan: 'PT Mitra Kontraktor A', klasifikasi: 'LOTO & Working at Height', sertifikasi: 'Sertifikat LOTO Internal', expired_date: dateOffsetStr_(20), status: 'Approve', remarks: 'Jadwalkan refreshment', creator: 'Admin HSE Mitra Kontraktor A' },
+    { id: 'AUT-003', no_registrasi: 'AUTH/BEP/2025/012', tanggal: dateOffsetStr_(-360), noid: 'MSC-0402', nama: 'Wahyu Pratama', jabatan: 'Mekanik', perusahaan: 'PT Mitra Support C', klasifikasi: 'Welder / Hot Work', sertifikasi: 'Sertifikat Welder 3G', expired_date: dateOffsetStr_(-8), status: 'Open', remarks: 'Expired - perlu re-sertifikasi', creator: 'OHSE Owner' }
   ]);
 
   // 10. Hazard Report
   seedBulk('Hazard', [
-    { id: 'HZD-001', no_hazard: 'HZD/2026/12/001', tanggal: dateOffsetStr_(-5), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Hauling Road KM 4', perusahaan: 'PT Kalimantan Hauling Mandiri', pelapor: 'Ahmad Fauzi', terlapor: 'Divisi Road Maintenance', level_resiko: 'Level Tinggi', deskripsi: 'Tanggul pengaman (bund wall) sisi kanan jalan hauling tergerus hujan sepanjang 15 meter.', rekomendasi: 'Perbaikan segera bund wall sesuai standar tinggi >= 1/2 diameter ban terbesar.', tindakan_perbaikan: 'Sedang pengerjaan dozer & pemasangan barricade cone.', next_approve: 'OHSE Owner', status: 'Terbuka' },
-    { id: 'HZD-002', no_hazard: 'HZD/2026/12/002', tanggal: dateOffsetStr_(-10), kategori_bahaya: 'Unsafe_Action', lokasi: 'Workshop MTS', perusahaan: 'PT Mitra Tambang Sejahtera', pelapor: 'Admin HSE Mitra Tambang', terlapor: 'Tim Mekanik Shift 1', level_resiko: 'Level Sedang', deskripsi: 'Pekerja menggerinda tanpa face shield lengkap.', rekomendasi: 'Hentikan sementara, coaching APD wajib, sediakan face shield cadangan.', tindakan_perbaikan: 'Coaching selesai & APD lengkap sudah digunakan.', next_approve: 'Closed', status: 'Ditutup' },
-    { id: 'HZD-003', no_hazard: 'HZD/2026/12/003', tanggal: dateOffsetStr_(-2), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Stock Rom', perusahaan: 'PT Cemerlang Asa Mandiri', pelapor: 'Dedi Kurniawan', terlapor: 'Produksi ROM', level_resiko: 'Level Rendah', deskripsi: 'Rambu batas kecepatan 20 km/jam pudar terkena debu.', rekomendasi: 'Bersihkan atau ganti stiker reflektif rambu.', tindakan_perbaikan: 'Rambu baru sudah dipasang.', next_approve: 'Closed', status: 'Ditutup' }
+    { id: 'HZD-001', no_hazard: 'HZD/2026/12/001', tanggal: dateOffsetStr_(-5), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Hauling Road KM 4', perusahaan: 'PT Mitra Kontraktor B', pelapor: 'Ahmad Fauzi', terlapor: 'Divisi Road Maintenance', level_resiko: 'Level Tinggi', deskripsi: 'Tanggul pengaman (bund wall) sisi kanan jalan hauling tergerus hujan sepanjang 15 meter.', rekomendasi: 'Perbaikan segera bund wall sesuai standar tinggi >= 1/2 diameter ban terbesar.', tindakan_perbaikan: 'Sedang pengerjaan dozer & pemasangan barricade cone.', next_approve: 'OHSE Owner', status: 'Terbuka' },
+    { id: 'HZD-002', no_hazard: 'HZD/2026/12/002', tanggal: dateOffsetStr_(-10), kategori_bahaya: 'Unsafe_Action', lokasi: 'Workshop MTS', perusahaan: 'PT Mitra Kontraktor A', pelapor: 'Admin HSE Mitra Kontraktor A', terlapor: 'Tim Mekanik Shift 1', level_resiko: 'Level Sedang', deskripsi: 'Pekerja menggerinda tanpa face shield lengkap.', rekomendasi: 'Hentikan sementara, coaching APD wajib, sediakan face shield cadangan.', tindakan_perbaikan: 'Coaching selesai & APD lengkap sudah digunakan.', next_approve: 'Closed', status: 'Ditutup' },
+    { id: 'HZD-003', no_hazard: 'HZD/2026/12/003', tanggal: dateOffsetStr_(-2), kategori_bahaya: 'Unsafe_Condition', lokasi: 'Stock Rom', perusahaan: 'PT Owner Utama', pelapor: 'Dedi Kurniawan', terlapor: 'Produksi ROM', level_resiko: 'Level Rendah', deskripsi: 'Rambu batas kecepatan 20 km/jam pudar terkena debu.', rekomendasi: 'Bersihkan atau ganti stiker reflektif rambu.', tindakan_perbaikan: 'Rambu baru sudah dipasang.', next_approve: 'Closed', status: 'Ditutup' }
   ]);
 
   // 11. Inspeksi
   seedBulk('Inspeksi', [
-    { id: 'INS-001', no_inspeksi: 'INSP/2026/12/01', tanggal: dateOffsetStr_(-7), jenis_inspeksi: 'Inspeksi Tambang', lokasi: 'Pit Utara Blok B', departemen: 'Produksi', perusahaan: 'PT Mitra Tambang Sejahtera', inspektur: 'Ahmad Fauzi', temuan: 'Terdapat genangan air di front loading yang mengurangi jarak pandang.', tindakan_perbaikan: 'Pemasangan pompa dewatering tambahan.', batas_waktu: dateOffsetStr_(3), pic: 'Budi Santoso', status: 'Terbuka' },
-    { id: 'INS-002', no_inspeksi: 'INSP/2026/12/02', tanggal: dateOffsetStr_(-15), jenis_inspeksi: 'Hauling Road', lokasi: 'KM 2 - KM 8', departemen: 'Hauling', perusahaan: 'PT Kalimantan Hauling Mandiri', inspektur: 'OHSE CAM', temuan: 'Beberapa lampu penerangan simpang KM 5 redup.', tindakan_perbaikan: 'Penggantian 3 unit lampu LED solar cell selesai.', batas_waktu: dateOffsetStr_(-2), pic: 'Rudi Hartono', status: 'Ditutup' },
-    { id: 'INS-003', no_inspeksi: 'INSP/2026/12/03', tanggal: dateOffsetStr_(-12), jenis_inspeksi: 'Setling Pond', lokasi: 'SP-02 Outlet', departemen: 'Environment', perusahaan: 'PT Cemerlang Asa Mandiri', inspektur: 'Rina Marlina', temuan: 'Sedimen kompartemen 1 mendekati batas pengerukan.', tindakan_perbaikan: 'Jadwalkan excavator long arm.', batas_waktu: dateOffsetStr_(-3), pic: 'Enviro Team', status: 'Terbuka' }
+    { id: 'INS-001', no_inspeksi: 'INSP/2026/12/01', tanggal: dateOffsetStr_(-7), jenis_inspeksi: 'Inspeksi Tambang', lokasi: 'Pit Utara Blok B', departemen: 'Produksi', perusahaan: 'PT Mitra Kontraktor A', inspektur: 'Ahmad Fauzi', temuan: 'Terdapat genangan air di front loading yang mengurangi jarak pandang.', tindakan_perbaikan: 'Pemasangan pompa dewatering tambahan.', batas_waktu: dateOffsetStr_(3), pic: 'Budi Santoso', status: 'Terbuka' },
+    { id: 'INS-002', no_inspeksi: 'INSP/2026/12/02', tanggal: dateOffsetStr_(-15), jenis_inspeksi: 'Hauling Road', lokasi: 'KM 2 - KM 8', departemen: 'Hauling', perusahaan: 'PT Mitra Kontraktor B', inspektur: 'OHSE Owner', temuan: 'Beberapa lampu penerangan simpang KM 5 redup.', tindakan_perbaikan: 'Penggantian 3 unit lampu LED solar cell selesai.', batas_waktu: dateOffsetStr_(-2), pic: 'Rudi Hartono', status: 'Ditutup' },
+    { id: 'INS-003', no_inspeksi: 'INSP/2026/12/03', tanggal: dateOffsetStr_(-12), jenis_inspeksi: 'Setling Pond', lokasi: 'SP-02 Outlet', departemen: 'Environment', perusahaan: 'PT Owner Utama', inspektur: 'Rina Marlina', temuan: 'Sedimen kompartemen 1 mendekati batas pengerukan.', tindakan_perbaikan: 'Jadwalkan excavator long arm.', batas_waktu: dateOffsetStr_(-3), pic: 'Enviro Team', status: 'Terbuka' }
   ]);
 
   // 12. SPIP
   seedBulk('SPIP', [
-    { id: 'SPP-001', no_lambung: 'DT-KHM-012', tanggal: dateOffsetStr_(-40), unit: 'Dump Truck Hauling', type_unit: 'Hino 500 FM 260 JD', perusahaan: 'PT Kalimantan Hauling Mandiri', expired_date: dateOffsetStr_(110), kondisi: 'Layak Operasi', comm_mhu: 'Lulus', comm_con: 'Lulus', aktif: 'Aktif', status: 'Approve', catatan: 'Stiker commissioning terpasang', creator: 'OHSE CAM (Owner)' },
-    { id: 'SPP-002', no_lambung: 'EX-MTS-005', tanggal: dateOffsetStr_(-15), unit: 'Excavator Hydraulic', type_unit: 'Komatsu PC300-8', perusahaan: 'PT Mitra Tambang Sejahtera', expired_date: dateOffsetStr_(21), kondisi: 'Layak dengan Catatan', comm_mhu: 'Proses', comm_con: 'Lulus', aktif: 'Aktif', status: 'Proses', catatan: 'Perbaikan alarm mundur', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'SPP-003', no_lambung: 'LV-CAM-003', tanggal: dateOffsetStr_(-200), unit: 'Light Vehicle 4x4', type_unit: 'Toyota Hilux DC', perusahaan: 'PT Cemerlang Asa Mandiri', expired_date: dateOffsetStr_(-4), kondisi: 'Perlu Re-Commissioning', comm_mhu: 'Expired', comm_con: 'Expired', aktif: 'Aktif', status: 'Approve', catatan: 'Jadwal inspeksi ulang', creator: 'OHSE CAM (Owner)' }
+    { id: 'SPP-001', no_lambung: 'DT-MKB-012', tanggal: dateOffsetStr_(-40), unit: 'Dump Truck Hauling', type_unit: 'Hino 500 FM 260 JD', perusahaan: 'PT Mitra Kontraktor B', expired_date: dateOffsetStr_(110), kondisi: 'Layak Operasi', comm_mhu: 'Lulus', comm_con: 'Lulus', aktif: 'Aktif', status: 'Approve', catatan: 'Stiker commissioning terpasang', creator: 'OHSE Owner' },
+    { id: 'SPP-002', no_lambung: 'EX-MKA-005', tanggal: dateOffsetStr_(-15), unit: 'Excavator Hydraulic', type_unit: 'Komatsu PC300-8', perusahaan: 'PT Mitra Kontraktor A', expired_date: dateOffsetStr_(21), kondisi: 'Layak dengan Catatan', comm_mhu: 'Proses', comm_con: 'Lulus', aktif: 'Aktif', status: 'Proses', catatan: 'Perbaikan alarm mundur', creator: 'Admin HSE Mitra Kontraktor A' },
+    { id: 'SPP-003', no_lambung: 'LV-OWN-003', tanggal: dateOffsetStr_(-200), unit: 'Light Vehicle 4x4', type_unit: 'Toyota Hilux DC', perusahaan: 'PT Owner Utama', expired_date: dateOffsetStr_(-4), kondisi: 'Perlu Re-Commissioning', comm_mhu: 'Expired', comm_con: 'Expired', aktif: 'Aktif', status: 'Approve', catatan: 'Jadwal inspeksi ulang', creator: 'OHSE Owner' }
   ]);
 
   // 13. Uji Kelayakan
   seedBulk('UjiKelayakan', [
-    { id: 'UJI-001', no_registrasi: 'UJI/CAM/2026/001', unit: 'Mobile Crane 25T', type_merk: 'Tadano GR-250N', perusahaan: 'PT Mitra Tambang Sejahtera', tanggal_inspeksi: dateOffsetStr_(-35), expired_date: dateOffsetStr_(330), pemeriksa: 'PJK3 Independen', status: 'Approve', remarks: 'Sertifikat layak operasi terbit', creator: 'Admin HSE Mitra Tambang' },
-    { id: 'UJI-002', no_registrasi: 'UJI/BEP/2026/004', unit: 'Fuel Truck 10KL', type_merk: 'Mitsubishi Fuso', perusahaan: 'PT Borneo Energi Perkasa', tanggal_inspeksi: dateOffsetStr_(-10), expired_date: dateOffsetStr_(28), pemeriksa: 'Tim Teknis OHSE', status: 'Open', remarks: 'Verifikasi grounding cable', creator: 'OHSE CAM (Owner)' }
+    { id: 'UJI-001', no_registrasi: 'UJI/OWN/2026/001', unit: 'Mobile Crane 25T', type_merk: 'Tadano GR-250N', perusahaan: 'PT Mitra Kontraktor A', tanggal_inspeksi: dateOffsetStr_(-35), expired_date: dateOffsetStr_(330), pemeriksa: 'PJK3 Independen', status: 'Approve', remarks: 'Sertifikat layak operasi terbit', creator: 'Admin HSE Mitra Kontraktor A' },
+    { id: 'UJI-002', no_registrasi: 'UJI/BEP/2026/004', unit: 'Fuel Truck 10KL', type_merk: 'Mitsubishi Fuso', perusahaan: 'PT Mitra Support C', tanggal_inspeksi: dateOffsetStr_(-10), expired_date: dateOffsetStr_(28), pemeriksa: 'Tim Teknis OHSE', status: 'Open', remarks: 'Verifikasi grounding cable', creator: 'OHSE Owner' }
   ]);
 
   // 14. Katalog Perilaku
@@ -732,29 +787,29 @@ function seedInitialData_(ss, clearExisting) {
 
   // 15. Safe Behaviour
   seedBulk('SafeBehaviour', [
-    { id: 'BBS-001', no_kartu: 'BBS/2026/12/001', waktu_observasi: dateOffsetStr_(-4) + ' 09:30', lokasi: 'Hauling Road KM 3', perusahaan: 'PT Kalimantan Hauling Mandiri', aktivitas: 'Hauling', jumlah_orang: '4', menit_amati: '20', observer: 'Ahmad Fauzi', anonim: 'Anonim', aman_count: '5', risiko_count: '1', persen_aman: '83', iko: '83', perilaku_dipuji: 'Driver melakukan P2H lengkap dan jaga jarak aman.', diskusi: 'Pengingat komunikasi radio channel hauling saat tikungan.', kesepakatan: 'Konsisten panggil radio di titik blind spot.', stop_work: 'Tidak', status: 'Divalidasi', tindakan_judul: 'Refreshment komunikasi radio blind spot', tindakan_tingkat: 'Sedang', tindakan_pic: 'Rudi Hartono', tindakan_batas: dateOffsetStr_(10), tindakan_status: 'Terbuka' },
-    { id: 'BBS-002', no_kartu: 'BBS/2026/12/002', waktu_observasi: dateOffsetStr_(-1) + ' 14:15', lokasi: 'Pit Utara Front 2', perusahaan: 'PT Mitra Tambang Sejahtera', aktivitas: 'Loading', jumlah_orang: '3', menit_amati: '15', observer: 'OHSE CAM (Owner)', anonim: 'Dengan nama', aman_count: '6', risiko_count: '0', persen_aman: '100', iko: '100', perilaku_dipuji: 'Koordinasi klakson excavator dan DT sangat disiplin.', diskusi: 'Pertahankan komunikasi 2 arah dan posisi parkir aman.', kesepakatan: 'Dijadikan best practice P5M shift berikutnya.', stop_work: 'Tidak', status: 'Menunggu validasi', tindakan_judul: '', tindakan_tingkat: 'Rendah', tindakan_pic: '', tindakan_batas: '', tindakan_status: 'Selesai' }
+    { id: 'BBS-001', no_kartu: 'BBS/2026/12/001', waktu_observasi: dateOffsetStr_(-4) + ' 09:30', lokasi: 'Hauling Road KM 3', perusahaan: 'PT Mitra Kontraktor B', aktivitas: 'Hauling', jumlah_orang: '4', menit_amati: '20', observer: 'Ahmad Fauzi', anonim: 'Anonim', aman_count: '5', risiko_count: '1', persen_aman: '83', iko: '83', perilaku_dipuji: 'Driver melakukan P2H lengkap dan jaga jarak aman.', diskusi: 'Pengingat komunikasi radio channel hauling saat tikungan.', kesepakatan: 'Konsisten panggil radio di titik blind spot.', stop_work: 'Tidak', status: 'Divalidasi', tindakan_judul: 'Refreshment komunikasi radio blind spot', tindakan_tingkat: 'Sedang', tindakan_pic: 'Rudi Hartono', tindakan_batas: dateOffsetStr_(10), tindakan_status: 'Terbuka' },
+    { id: 'BBS-002', no_kartu: 'BBS/2026/12/002', waktu_observasi: dateOffsetStr_(-1) + ' 14:15', lokasi: 'Pit Utara Front 2', perusahaan: 'PT Mitra Kontraktor A', aktivitas: 'Loading', jumlah_orang: '3', menit_amati: '15', observer: 'OHSE Owner', anonim: 'Dengan nama', aman_count: '6', risiko_count: '0', persen_aman: '100', iko: '100', perilaku_dipuji: 'Koordinasi klakson excavator dan DT sangat disiplin.', diskusi: 'Pertahankan komunikasi 2 arah dan posisi parkir aman.', kesepakatan: 'Dijadikan best practice P5M shift berikutnya.', stop_work: 'Tidak', status: 'Menunggu validasi', tindakan_judul: '', tindakan_tingkat: 'Rendah', tindakan_pic: '', tindakan_batas: '', tindakan_status: 'Selesai' }
   ]);
 
   // 16. PTW
   seedBulk('PTW', [
-    { id: 'PTW-001', nomor_izin: 'PTW/HW/2026/001', kode_jenis: 'HW', nama_jenis: 'Hot Work (Pekerjaan Panas)', perusahaan: 'PT Mitra Tambang Sejahtera', nama_pemohon: 'Budi Santoso', jabatan: 'Workshop Supervisor', pengawas: 'Dedi Kurniawan', lokasi: 'Bay 2 Workshop MTS', jumlah_pekerja: '3', deskripsi: 'Pengelasan bucket excavator PC 300.', tgl_mulai: dateOffsetStr_(0), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(1), jam_selesai: '17:00', tgl_fit_to_work: dateOffsetStr_(0), peralatan_json: '[{"nama":"Mesin Las Inverter 400A","bukti":"Layak"}]', potensi_bahaya: 'Percikan api, kebakaran, asap pengelasan.', apd: 'Welding helmet, apron kulit, sarung tangan las, sepatu safety.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Berlangsung', catatan_approval: 'Disahkan KTT' },
-    { id: 'PTW-002', nomor_izin: 'PTW/WH/2026/002', kode_jenis: 'WH', nama_jenis: 'Working at Height (>1.8 m)', perusahaan: 'PT Mitra Tambang Sejahtera', nama_pemohon: 'Admin HSE Mitra Tambang', jabatan: 'HSE Admin', pengawas: 'Budi Santoso', lokasi: 'Crusher Conveyor Tower', jumlah_pekerja: '4', deskripsi: 'Penggantian roller conveyor elevasi 6 meter.', tgl_mulai: dateOffsetStr_(2), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(2), jam_selesai: '16:00', tgl_fit_to_work: dateOffsetStr_(1), peralatan_json: '[{"nama":"Full Body Harness Double Lanyard","bukti":"Terinspeksi"}]', potensi_bahaya: 'Jatuh dari ketinggian, benda jatuh.', apd: 'Full body harness, helm chinstrap, barikade area bawah.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Diajukan', catatan_approval: 'Menunggu verifikasi Owner OHSE' }
+    { id: 'PTW-001', nomor_izin: 'PTW/HW/2026/001', kode_jenis: 'HW', nama_jenis: 'Hot Work (Pekerjaan Panas)', perusahaan: 'PT Mitra Kontraktor A', nama_pemohon: 'Budi Santoso', jabatan: 'Workshop Supervisor', pengawas: 'Dedi Kurniawan', lokasi: 'Bay 2 Workshop MTS', jumlah_pekerja: '3', deskripsi: 'Pengelasan bucket excavator PC 300.', tgl_mulai: dateOffsetStr_(0), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(1), jam_selesai: '17:00', tgl_fit_to_work: dateOffsetStr_(0), peralatan_json: '[{"nama":"Mesin Las Inverter 400A","bukti":"Layak"}]', potensi_bahaya: 'Percikan api, kebakaran, asap pengelasan.', apd: 'Welding helmet, apron kulit, sarung tangan las, sepatu safety.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Berlangsung', catatan_approval: 'Disahkan KTT' },
+    { id: 'PTW-002', nomor_izin: 'PTW/WH/2026/002', kode_jenis: 'WH', nama_jenis: 'Working at Height (>1.8 m)', perusahaan: 'PT Mitra Kontraktor A', nama_pemohon: 'Admin HSE Mitra Kontraktor A', jabatan: 'HSE Admin', pengawas: 'Budi Santoso', lokasi: 'Crusher Conveyor Tower', jumlah_pekerja: '4', deskripsi: 'Penggantian roller conveyor elevasi 6 meter.', tgl_mulai: dateOffsetStr_(2), jam_mulai: '08:00', tgl_selesai: dateOffsetStr_(2), jam_selesai: '16:00', tgl_fit_to_work: dateOffsetStr_(1), peralatan_json: '[{"nama":"Full Body Harness Double Lanyard","bukti":"Terinspeksi"}]', potensi_bahaya: 'Jatuh dari ketinggian, benda jatuh.', apd: 'Full body harness, helm chinstrap, barikade area bawah.', link_sop: '', link_jsea: '', link_fit: '', link_sertifikat: '', status: 'Diajukan', catatan_approval: 'Menunggu verifikasi Owner OHSE' }
   ]);
 
   // 17. CTMS
   seedBulk('CTMS', [
-    { id: 'CTM-001', kategori: 'SOP', no_dokumen: 'CAM-OHSE-SOP-001', nama_dokumen: 'SOP Pengelolaan Mine Permit & SIMPER', revisi: '3', tgl_persetujuan: '2026-01-15', tanggal_terbit: '2026-01-20', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Berlaku untuk seluruh site', creator: 'OHSE CAM (Owner)' },
-    { id: 'CTM-002', kategori: 'Kebijakan', no_dokumen: 'CAM-POL-001', nama_dokumen: 'Kebijakan K3 & Lingkungan Hidup', revisi: '2', tgl_persetujuan: '2026-01-05', tanggal_terbit: '2026-01-10', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Ditandatangani Direktur Utama & KTT', creator: 'OHSE CAM (Owner)' },
-    { id: 'CTM-003', kategori: 'Manual', no_dokumen: 'CAM-SMKP-MAN-01', nama_dokumen: 'Manual Sistem Manajemen Keselamatan Pertambangan', revisi: '1', tgl_persetujuan: '2026-02-01', tanggal_terbit: '2026-02-05', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Acuan Kepdirjen 185.K/2019', creator: 'OHSE CAM (Owner)' },
-    { id: 'CTM-004', kategori: 'WI', no_dokumen: 'CAM-OHSE-WI-012', nama_dokumen: 'Instruksi Kerja Isolasi & LOTO', revisi: '2', tgl_persetujuan: '2026-03-10', tanggal_terbit: '2026-03-15', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Wajib saat perawatan alat berat', creator: 'OHSE CAM (Owner)' },
-    { id: 'CTM-005', kategori: 'Forms', no_dokumen: 'CAM-OHSE-FRM-008', nama_dokumen: 'Formulir Inspeksi P2H Harian', revisi: '4', tgl_persetujuan: '2026-04-01', tanggal_terbit: '2026-04-02', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Versi digital tersedia', creator: 'OHSE CAM (Owner)' },
-    { id: 'CTM-006', kategori: 'Distribusi Doc', no_dokumen: 'CAM-DIST-2026-01', nama_dokumen: 'Distribusi Prosedur Tanggap Darurat', revisi: '1', tgl_persetujuan: '2026-05-01', tanggal_terbit: '2026-05-03', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Didistribusikan ke semua PJO', creator: 'OHSE CAM (Owner)' }
+    { id: 'CTM-001', kategori: 'SOP', no_dokumen: 'OWN-OHSE-SOP-001', nama_dokumen: 'SOP Pengelolaan Mine Permit & SIMPER', revisi: '3', tgl_persetujuan: '2026-01-15', tanggal_terbit: '2026-01-20', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Berlaku untuk seluruh site', creator: 'OHSE Owner' },
+    { id: 'CTM-002', kategori: 'Kebijakan', no_dokumen: 'OWN-POL-001', nama_dokumen: 'Kebijakan K3 & Lingkungan Hidup', revisi: '2', tgl_persetujuan: '2026-01-05', tanggal_terbit: '2026-01-10', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Ditandatangani Direktur Utama & KTT', creator: 'OHSE Owner' },
+    { id: 'CTM-003', kategori: 'Manual', no_dokumen: 'OWN-SMKP-MAN-01', nama_dokumen: 'Manual Sistem Manajemen Keselamatan Pertambangan', revisi: '1', tgl_persetujuan: '2026-02-01', tanggal_terbit: '2026-02-05', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Acuan Kepdirjen 185.K/2019', creator: 'OHSE Owner' },
+    { id: 'CTM-004', kategori: 'WI', no_dokumen: 'OWN-OHSE-WI-012', nama_dokumen: 'Instruksi Kerja Isolasi & LOTO', revisi: '2', tgl_persetujuan: '2026-03-10', tanggal_terbit: '2026-03-15', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Wajib saat perawatan alat berat', creator: 'OHSE Owner' },
+    { id: 'CTM-005', kategori: 'Forms', no_dokumen: 'OWN-OHSE-FRM-008', nama_dokumen: 'Formulir Inspeksi P2H Harian', revisi: '4', tgl_persetujuan: '2026-04-01', tanggal_terbit: '2026-04-02', integrasi: 'OHS', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Versi digital tersedia', creator: 'OHSE Owner' },
+    { id: 'CTM-006', kategori: 'Distribusi Doc', no_dokumen: 'OWN-DIST-2026-01', nama_dokumen: 'Distribusi Prosedur Tanggap Darurat', revisi: '1', tgl_persetujuan: '2026-05-01', tanggal_terbit: '2026-05-03', integrasi: 'OHS & EMC', kode_dokumen: 'Controlled Document', file_url: '', remarks: 'Didistribusikan ke semua PJO', creator: 'OHSE Owner' }
   ]);
 
   // 18. Legal Permit
   seedBulk('LegalPermit', [
-    { id: 'LEG-001', nomor_izin: '503/IUP-OP/2021/CAM', perihal: 'Izin Usaha Pertambangan Operasi Produksi', tipe_permit: 'PERIZINAN DASAR', kategori: 'Data Pokok Perusahaan', instansi_pemberi: 'Kementerian ESDM / BKPM', tgl_sah: '2021-06-10', tgl_exp: '2031-06-10', status: 'Aktif', keterangan: 'Berlaku 10 tahun', file_url: '' },
+    { id: 'LEG-001', nomor_izin: '503/IUP-OP/2021/OWN', perihal: 'Izin Usaha Pertambangan Operasi Produksi', tipe_permit: 'PERIZINAN DASAR', kategori: 'Data Pokok Perusahaan', instansi_pemberi: 'Kementerian ESDM / BKPM', tgl_sah: '2021-06-10', tgl_exp: '2031-06-10', status: 'Aktif', keterangan: 'Berlaku 10 tahun', file_url: '' },
     { id: 'LEG-002', nomor_izin: '660/TPS-LB3/2024/018', perihal: 'Rincian Teknis Penyimpanan Limbah B3', tipe_permit: 'IZIN LINGKUNGAN', kategori: 'LB3', instansi_pemberi: 'DLH Kutai Kartanegara', tgl_sah: '2024-02-12', tgl_exp: dateOffsetStr_(40), status: 'Waspada', keterangan: 'Siapkan evaluasi perpanjangan', file_url: '' }
   ]);
 
@@ -766,37 +821,39 @@ function seedInitialData_(ss, clearExisting) {
 
   // 20. Audit
   seedBulk('Audit', [
-    { id: 'AUD-001', modul_audit: 'Audit Lingkungan', periode: '2026', perusahaan: 'PT Cemerlang Asa Mandiri', judul: 'Audit Ketaatan Lingkungan Semester II', tahapan: 'Evaluasi', nilai_total: '92', peringkat: 'HIJAU', temuan_open: '1', temuan_closed: '11', kelengkapan: '95%', auditor: 'Tim Audit Enviro', status: 'Selesai', catatan: 'Memenuhi baku mutu air limbah & LB3' },
-    { id: 'AUD-002', modul_audit: 'Audit SMKP', periode: '2026', perusahaan: 'PT Cemerlang Asa Mandiri', judul: 'Audit Internal SMKP Minerba 7 Elemen', tahapan: 'Pelaporan', nilai_total: '84.5%', peringkat: 'Perak', temuan_open: '3', temuan_closed: '14', kelengkapan: '92%', auditor: 'Auditor SMKP Internal', status: 'Tindak Lanjut', catatan: 'Tindak lanjut minor pada Elemen 4' },
-    { id: 'AUD-003', modul_audit: 'PTPKKP', periode: '2026', perusahaan: 'PT Mitra Tambang Sejahtera', judul: 'Penilaian Tingkat Penerapan KKP', tahapan: 'Verifikasi', nilai_total: '78.2%', peringkat: 'Proaktif', temuan_open: '2', temuan_closed: '9', kelengkapan: '88%', auditor: 'OHSE CAM (Owner)', status: 'Selesai', catatan: '4 indikator & 24 parameter dinilai' }
+    { id: 'AUD-001', modul_audit: 'Audit Lingkungan', periode: '2026', perusahaan: 'PT Owner Utama', judul: 'Audit Ketaatan Lingkungan Semester II', tahapan: 'Evaluasi', nilai_total: '92', peringkat: 'HIJAU', temuan_open: '1', temuan_closed: '11', kelengkapan: '95%', auditor: 'Tim Audit Enviro', status: 'Selesai', catatan: 'Memenuhi baku mutu air limbah & LB3' },
+    { id: 'AUD-002', modul_audit: 'Audit SMKP', periode: '2026', perusahaan: 'PT Owner Utama', judul: 'Audit Internal SMKP Minerba 7 Elemen', tahapan: 'Pelaporan', nilai_total: '84.5%', peringkat: 'Perak', temuan_open: '3', temuan_closed: '14', kelengkapan: '92%', auditor: 'Auditor SMKP Internal', status: 'Tindak Lanjut', catatan: 'Tindak lanjut minor pada Elemen 4' },
+    { id: 'AUD-003', modul_audit: 'PTPKKP', periode: '2026', perusahaan: 'PT Mitra Kontraktor A', judul: 'Penilaian Tingkat Penerapan KKP', tahapan: 'Verifikasi', nilai_total: '78.2%', peringkat: 'Proaktif', temuan_open: '2', temuan_closed: '9', kelengkapan: '88%', auditor: 'OHSE Owner', status: 'Selesai', catatan: '4 indikator & 24 parameter dinilai' }
   ]);
 
   // 21. Kuis Live
   seedBulk('KuisLive', [
-    { id: 'KUI-001', judul: 'Kuis Golden Rules & Keselamatan Hauling', topik: 'Safety Campaign Q4', jumlah_soal: '10', mode: 'Lomba 3 Babak', kode_sesi: 'CAM-8821', peserta_count: '42', status: 'Aktif' },
-    { id: 'KUI-002', judul: 'Kuis Dasar SMKP Minerba', topik: 'Induksi & Refreshment', jumlah_soal: '15', mode: 'Kuis Demo', kode_sesi: 'CAM-4410', peserta_count: '28', status: 'Draft' }
+    { id: 'KUI-001', judul: 'Kuis Golden Rules & Keselamatan Hauling', topik: 'Safety Campaign Q4', jumlah_soal: '10', mode: 'Lomba 3 Babak', kode_sesi: 'OWN-8821', peserta_count: '42', status: 'Aktif' },
+    { id: 'KUI-002', judul: 'Kuis Dasar SMKP Minerba', topik: 'Induksi & Refreshment', jumlah_soal: '15', mode: 'Kuis Demo', kode_sesi: 'OWN-4410', peserta_count: '28', status: 'Draft' }
   ]);
 
   // 22. Campaign
   seedBulk('Campaign', [
-    { id: 'CMP-001', tipe: 'Content', judul: 'Kampanye Anti Fatigue & Jam Tidur Cukup', penulis: 'OHSE CAM (Owner)', deskripsi: 'Pastikan tidur minimal 6-7 jam sebelum shift hauling dan laporkan jika mengantuk.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-6) },
-    { id: 'CMP-002', tipe: 'Article', judul: 'Pentingnya P2H Sebelum Mengoperasikan Unit Tambang', penulis: 'Tim OHSE PT CAM', deskripsi: 'Pemeriksaan Perawatan Harian (P2H) mendeteksi dini potensi kerusakan rem, ban, dan sistem kemudi sebelum masuk jalan tambang.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-3) }
+    { id: 'CMP-001', tipe: 'Content', judul: 'Kampanye Anti Fatigue & Jam Tidur Cukup', penulis: 'OHSE Owner', deskripsi: 'Pastikan tidur minimal 6-7 jam sebelum shift hauling dan laporkan jika mengantuk.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-6) },
+    { id: 'CMP-002', tipe: 'Article', judul: 'Pentingnya P2H Sebelum Mengoperasikan Unit Tambang', penulis: 'Tim OHSE', deskripsi: 'Pemeriksaan Perawatan Harian (P2H) mendeteksi dini potensi kerusakan rem, ban, dan sistem kemudi sebelum masuk jalan tambang.', gambar_url: '', status: 'Publish', tanggal: dateOffsetStr_(-3) }
   ]);
 
   // 23. Aktivitas
   seedBulk('Aktivitas', [
-    { id: 'AKT-001', tipe: 'Field Break', nama: 'OHSE CAM (Owner)', judul: 'Update Kondisi Jalan Hauling Pasca Hujan', tgl_mulai: dateOffsetStr_(0), tgl_selesai: dateOffsetStr_(0), jumlah_hari: '1', keterangan: 'Slippery di KM 4-6, seluruh unit harap kurangi kecepatan maksimal 30 km/jam.', pelapor: 'Ahmad Fauzi', status: 'Belum Dibaca', tindak_lanjut: 'Penebaran agregat oleh Road Maintenance' },
+    { id: 'AKT-001', tipe: 'Field Break', nama: 'OHSE Owner', judul: 'Update Kondisi Jalan Hauling Pasca Hujan', tgl_mulai: dateOffsetStr_(0), tgl_selesai: dateOffsetStr_(0), jumlah_hari: '1', keterangan: 'Slippery di KM 4-6, seluruh unit harap kurangi kecepatan maksimal 30 km/jam.', pelapor: 'Ahmad Fauzi', status: 'Belum Dibaca', tindak_lanjut: 'Penebaran agregat oleh Road Maintenance' },
     { id: 'AKT-002', tipe: 'Cuti Tahunan', nama: 'Dedi Kurniawan', judul: 'Pengajuan Cuti Roster Reguler', tgl_mulai: dateOffsetStr_(7), tgl_selesai: dateOffsetStr_(14), jumlah_hari: '7', keterangan: 'Cuti lapangan periode Q4', pelapor: 'Dedi Kurniawan', status: 'Menunggu Approval', tindak_lanjut: 'Review PJO & OHSE' }
   ]);
 
   // 24. Audit Log
   seedBulk('AuditLog', [
     { id: 'LOG-001', waktu: nowStr, user_email: 'system', user_role: 'System', modul: 'Administrasi Sistem', aksi: 'INIT_DB', ringkasan: "Inisialisasi database 25 tabel & 4 role akun (Admin, Owner, Dokter, Kontraktor)" },
-    { id: 'LOG-002', waktu: nowStr, user_email: 'kontraktor@camcoal.co.id', user_role: 'Kontraktor', modul: 'MCU', aksi: 'CREATE', ringkasan: 'Pengajuan MCU/MTS/2026/014 menunggu verifikasi dokter' },
-    { id: 'LOG-003', waktu: nowStr, user_email: 'dokter@camcoal.co.id', user_role: 'Dokter', modul: 'MCU', aksi: 'DOCTOR_VERIFY', ringkasan: 'Verifikasi medis MCU/MTS/2026/018 -> Fit with Note (Verified Medis)' }
+    { id: 'LOG-002', waktu: nowStr, user_email: 'kontraktor@ohseportal.id', user_role: 'Kontraktor', modul: 'MCU', aksi: 'CREATE', ringkasan: 'Pengajuan MCU/MKA/2026/014 menunggu verifikasi dokter' },
+    { id: 'LOG-003', waktu: nowStr, user_email: 'dokter@ohseportal.id', user_role: 'Dokter', modul: 'MCU', aksi: 'DOCTOR_VERIFY', ringkasan: 'Verifikasi medis MCU/MKA/2026/018 -> Fit with Note (Verified Medis)' }
   ]);
 }
 
+
+// >>>>>>>>>> Auth.gs <<<<<<<<<<
 
 /**
  * ============================================================================
@@ -977,7 +1034,7 @@ function apiCreateUser(token, data) {
     password_hash: hashPassword_(plainPass, salt),
     salt: salt,
     role: cleanRole,
-    perusahaan: data.perusahaan || 'PT Cemerlang Asa Mandiri',
+    perusahaan: data.perusahaan || 'PT Owner Utama',
     email_pjo: data.email_pjo || '',
     departemen: data.departemen || 'OHSE',
     jabatan: data.jabatan || '',
@@ -1034,6 +1091,8 @@ function apiChangePassword(token, payload) {
   return { success: true, message: 'Kata sandi berhasil diubah.' };
 }
 
+
+// >>>>>>>>>> Code.gs <<<<<<<<<<
 
 /**
  * ============================================================================
@@ -1161,6 +1220,18 @@ function doPost(e) {
         break;
       case 'getFitMcuCertificates':
         result = apiGetFitMcuCertificates(token);
+        break;
+      case 'getEligibleForMinePermit':
+        result = apiGetEligibleForMinePermit(token);
+        break;
+      case 'getApprovedMinePermits':
+        result = apiGetApprovedMinePermits(token);
+        break;
+      case 'uploadPhoto':
+        result = apiUploadPhoto(token, payload.fileName, payload.mimeType, payload.base64Data);
+        break;
+      case 'toggleUserStatus':
+        result = apiToggleUserStatus(token, payload.id, payload.status);
         break;
       case 'syncPermitFromMcu':
         result = apiSyncPermitFromMcu(token);
@@ -1688,6 +1759,122 @@ function apiGetFitMcuCertificates(token) {
   return { success: true, certificates: certs };
 }
 
+/**
+ * Ambil daftar pekerja yang sudah COMPLETE syarat Mine Permit:
+ * (1) Sertifikat MCU berstatus FIT (belum expired) DAN (2) Induksi berstatus Approve
+ */
+function apiGetEligibleForMinePermit(token) {
+  const actor = requireSession_(token);
+  let induksis = dbReadAll('Induksi');
+  const mcus = dbReadAll('MCU');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    induksis = induksis.filter(function (i) {
+      return String(i.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const mcuByCert = {};
+  mcus.forEach(function (m) {
+    if (m.no_sertifikat) mcuByCert[String(m.no_sertifikat).trim().toUpperCase()] = m;
+  });
+
+  const eligible = [];
+  induksis.forEach(function (ind) {
+    if (String(ind.status || '').toLowerCase() !== 'approve') return;
+    const certKey = String(ind.no_sertifikat_mcu || '').trim().toUpperCase();
+    if (!certKey || !mcuByCert[certKey]) return;
+    const m = mcuByCert[certKey];
+    const st = String(m.status || '').toLowerCase();
+    const sm = String(m.status_medis || '').toLowerCase();
+    if (st.indexOf('sertifikat terbit') === -1 && sm !== 'fit') return;
+    const expInfo = computeExpiryInfo_(m.tanggal_expired);
+    if (expInfo.zone === 'expired') return;
+
+    eligible.push({
+      induksi_id: ind.id,
+      no_induksi: ind.no_registrasi,
+      sertifikat_induksi_url: ind.sertifikat_induksi_url || ind.file_url || '',
+      mcu_id: m.id,
+      no_sertifikat_mcu: m.no_sertifikat,
+      nama: ind.nama_karyawan || m.nama_karyawan || m.title,
+      nik: ind.nik || m.nik || '',
+      noid: ind.noid || m.noid || '',
+      jabatan: ind.jabatan || m.jabatan || '',
+      departemen: ind.departemen || m.departemen || '',
+      perusahaan: ind.perusahaan || m.perusahaan || '',
+      tanggal_expired: m.tanggal_expired || '',
+      hasil_mcu: m.hasil || 'Fit to Work'
+    });
+  });
+
+  return { success: true, eligible: eligible };
+}
+
+/**
+ * Ambil daftar Mine Permit yang sudah berstatus Approve untuk syarat pengajuan SIMPER
+ */
+function apiGetApprovedMinePermits(token) {
+  const actor = requireSession_(token);
+  let permits = dbReadAll('MinePermit');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    permits = permits.filter(function (p) {
+      return String(p.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const approved = permits.filter(function (p) {
+    return String(p.status || '').toLowerCase() === 'approve';
+  }).map(function (p) {
+    const expInfo = computeExpiryInfo_(p.expired_date);
+    return {
+      mine_permit_id: p.id,
+      no_mine_permit: p.no_registrasi,
+      nama: p.nama,
+      nik: p.nik || '',
+      noid: p.noid || '',
+      jabatan: p.jabatan || '',
+      departemen: p.departemen || '',
+      perusahaan: p.perusahaan || '',
+      expired_date: p.expired_date || '',
+      expired_zone: expInfo.zone,
+      foto_url: p.foto_url || ''
+    };
+  });
+  return { success: true, permits: approved };
+}
+
+/**
+ * Upload pas foto karyawan untuk Kartu Mine Permit / SIMPER ke Google Drive (returns thumbnail URL)
+ */
+function apiUploadPhoto(token, fileName, mimeType, base64Data) {
+  const actor = requireSession_(token);
+  if (!base64Data) throw new Error('File foto kosong.');
+  const folder = getAttachmentFolder();
+  const decoded = Utilities.base64Decode(base64Data);
+  const safeName = 'PHOTO_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss_') + (fileName || 'foto.jpg');
+  const blob = Utilities.newBlob(decoded, mimeType || 'image/jpeg', safeName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const imgUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w400';
+  writeAuditLog(actor.email, actor.role, 'Drive', 'UPLOAD_PHOTO', 'Unggah pas foto ' + safeName);
+  return { success: true, fileId: file.getId(), fileName: safeName, url: imgUrl };
+}
+
+/**
+ * Aktifkan / Nonaktifkan akun pengguna — KHUSUS ROLE ADMIN
+ */
+function apiToggleUserStatus(token, id, newStatus) {
+  const actor = requireRoles_(token, ['Admin']);
+  if (!id) throw new Error('ID akun wajib diisi.');
+  if (String(id) === String(actor.id)) {
+    throw new Error('Anda tidak dapat menonaktifkan akun Admin Anda sendiri yang sedang login.');
+  }
+  const st = String(newStatus || 'Tidak aktif');
+  const updated = dbUpdate('Users', id, { status: st });
+  writeAuditLog(actor.email, actor.role, 'Master Account', 'TOGGLE_STATUS', 'Ubah status akun ' + (updated.email || id) + ' -> ' + st);
+  delete updated.password_hash;
+  delete updated.salt;
+  return { success: true, record: updated };
+}
+
 function apiSaveRecord(token, sheetName, payload) {
   const actor = requireSession_(token);
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
@@ -1741,31 +1928,116 @@ function apiSaveRecord(token, sheetName, payload) {
     }
   }
 
-  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib melampirkan Sertifikat MCU berstatus FIT!)
-  if (sheetName === 'MinePermit') {
+  // ATURAN KHUSUS INDUKSI (Poin 3 & 4: Wajib Sertifikat MCU FIT -> Upload Sertifikat Induksi -> Approval Owner/Admin)
+  if (sheetName === 'Induksi') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
     const certNo = String(data.no_sertifikat_mcu || '').trim();
     if (!certNo) {
-      throw new Error('SYARAT WAJIB: Pengajuan Mine Permit harus memilih Sertifikat MCU berstatus FIT (Sertifikat Terbit) dari Dokter Perusahaan.');
+      throw new Error('SYARAT WAJIB INDUKSI: Harap pilih Sertifikat MCU berstatus FIT dari Dokter Perusahaan terlebih dahulu.');
     }
     const mcuMatch = dbReadAll('MCU').find(function (m) {
       return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
     });
     if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
-      throw new Error('Sertifikat MCU "' + certNo + '" tidak ditemukan atau belum berstatus FIT dari Dokter Perusahaan.');
+      throw new Error('Sertifikat MCU "' + certNo + '" tidak valid atau belum berstatus FIT dari Dokter.');
     }
     if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
       throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
     }
-    const expInfo = computeExpiryInfo_(mcuMatch.tanggal_expired);
-    if (expInfo.zone === 'expired') {
-      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + '). Harap ajukan MCU baru terlebih dahulu.');
+    if (computeExpiryInfo_(mcuMatch.tanggal_expired).zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa. Ajukan MCU ulang terlebih dahulu.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('IND', 'Induksi', 'no_registrasi');
     }
     data.mcu_id = mcuMatch.id;
     data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    if (!data.nama_karyawan) data.nama_karyawan = mcuMatch.nama_karyawan || mcuMatch.title;
+    if (!data.nik) data.nik = mcuMatch.nik || '';
+    if (!data.noid) data.noid = mcuMatch.noid || '';
+    if (!data.jabatan) data.jabatan = mcuMatch.jabatan || '';
+    if (!data.departemen) data.departemen = mcuMatch.departemen || '';
+    if (!data.perusahaan) data.perusahaan = mcuMatch.perusahaan || '';
+    if (data.sertifikat_induksi_url && !data.file_url) data.file_url = data.sertifikat_induksi_url;
+    if (data.file_url && !data.sertifikat_induksi_url) data.sertifikat_induksi_url = data.file_url;
+    if (!data.id && !data.status) data.status = 'Open';
+  }
+
+  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib Sertifikat MCU FIT + Induksi COMPLETE/Approve + Foto Identitas)
+  if (sheetName === 'MinePermit') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
+    const certNo = String(data.no_sertifikat_mcu || '').trim();
+    const indNo = String(data.no_induksi || '').trim();
+    if (!certNo || !indNo) {
+      throw new Error('SYARAT WAJIB MINE PERMIT: Pekerja harus sudah memiliki Sertifikat MCU (FIT) DAN Induksi berstatus Approve (Complete).');
+    }
+    const mcuMatch = dbReadAll('MCU').find(function (m) {
+      return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
+    });
+    if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
+      throw new Error('Sertifikat MCU "' + certNo + '" belum berstatus FIT dari Dokter Perusahaan.');
+    }
+    if (computeExpiryInfo_(mcuMatch.tanggal_expired).zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + ').');
+    }
+    const indMatch = dbReadAll('Induksi').find(function (ind) {
+      return String(ind.no_registrasi || '').trim().toUpperCase() === indNo.toUpperCase()
+        && String(ind.status || '').toLowerCase() === 'approve';
+    });
+    if (!indMatch) {
+      throw new Error('Pengajuan Induksi "' + indNo + '" belum berstatus Approve (Complete) dari Owner/Admin.');
+    }
+    if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('MP', 'MinePermit', 'no_registrasi');
+    }
+    data.mcu_id = mcuMatch.id;
+    data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    data.induksi_id = indMatch.id;
+    data.no_induksi = indMatch.no_registrasi;
     if (!data.expired_date && mcuMatch.tanggal_expired) data.expired_date = mcuMatch.tanggal_expired;
     if (!data.nama && mcuMatch.nama_karyawan) data.nama = mcuMatch.nama_karyawan;
     if (!data.nik && mcuMatch.nik) data.nik = mcuMatch.nik;
     if (!data.noid && mcuMatch.noid) data.noid = mcuMatch.noid;
+    if (!data.id && !data.status) data.status = 'Open';
+  }
+
+  // ATURAN KHUSUS SIMPER (Poin 6: Wajib Mine Permit Approve + Upload Bukti Test Teori & Praktek)
+  if (sheetName === 'Simper') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
+    const mpNo = String(data.no_mine_permit || '').trim();
+    if (!mpNo) {
+      throw new Error('SYARAT WAJIB SIMPER: Karyawan harus sudah memiliki Mine Permit berstatus Approve terlebih dahulu.');
+    }
+    const mpMatch = dbReadAll('MinePermit').find(function (p) {
+      return String(p.no_registrasi || '').trim().toUpperCase() === mpNo.toUpperCase()
+        && String(p.status || '').toLowerCase() === 'approve';
+    });
+    if (!mpMatch) {
+      throw new Error('Mine Permit "' + mpNo + '" tidak ditemukan atau belum berstatus Approve.');
+    }
+    if (actor.role === 'Kontraktor' && String(mpMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Mine Permit "' + mpNo + '" bukan milik perusahaan Anda.');
+    }
+    if (!String(data.bukti_teori_url || '').trim() || !String(data.bukti_praktek_url || '').trim()) {
+      throw new Error('SYARAT WAJIB SIMPER: Bukti Test Teori DAN Bukti Test Praktek wajib diunggah sesuai unit yang diajukan.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('SIMPER', 'Simper', 'no_registrasi');
+    }
+    data.mine_permit_id = mpMatch.id;
+    data.no_mine_permit = mpMatch.no_registrasi;
+    if (!data.nama) data.nama = mpMatch.nama;
+    if (!data.nik) data.nik = mpMatch.nik;
+    if (!data.noid) data.noid = mpMatch.noid;
+    if (!data.jabatan) data.jabatan = mpMatch.jabatan;
+    if (!data.departemen) data.departemen = mpMatch.departemen;
+    if (!data.perusahaan) data.perusahaan = mpMatch.perusahaan;
+    if (!data.foto_url && mpMatch.foto_url) data.foto_url = mpMatch.foto_url;
+    if (!data.expired_date && mpMatch.expired_date) data.expired_date = mpMatch.expired_date;
+    if (!data.id && !data.status) data.status = 'Open';
   }
 
   if (actor.role === 'Kontraktor' && sheetName !== 'MCU') {
@@ -1955,6 +2227,9 @@ function apiDeleteRecord(token, sheetName, id) {
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
   if (actor.role === 'Dokter') throw new Error('AKSES DITOLAK: Role Dokter tidak diizinkan menghapus data.');
   if (ADMIN_ONLY_SHEETS.indexOf(sheetName) !== -1 && actor.role !== 'Admin') throw new Error('AKSES DITOLAK.');
+  if (sheetName === 'Users' && String(id) === String(actor.id)) {
+    throw new Error('Anda tidak dapat menghapus akun Admin Anda sendiri yang sedang aktif.');
+  }
   if (actor.role === 'Kontraktor') {
     if (CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
     const oldRec = dbReadAll(sheetName).find(function (r) { return r.id === id; });
@@ -1981,6 +2256,11 @@ function apiUpdateStatus(token, sheetName, id, newStatus, catatan) {
     }
   }
   const updates = { status: newStatus };
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  if (DB_SCHEMAS[sheetName].indexOf('approved_by') !== -1) {
+    updates.approved_by = actor.nama;
+    updates.approved_at = nowStr;
+  }
   if (catatan !== undefined && catatan !== '') {
     if (DB_SCHEMAS[sheetName].indexOf('catatan_approval') !== -1) updates.catatan_approval = catatan;
     else if (DB_SCHEMAS[sheetName].indexOf('catatan') !== -1) updates.catatan = catatan;
@@ -2060,3 +2340,5 @@ function formatIndonesianDate_(dateObj) {
   const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   return hari[dateObj.getDay()] + ', ' + dateObj.getDate() + ' ' + bulan[dateObj.getMonth()] + ' ' + dateObj.getFullYear();
 }
+
+
