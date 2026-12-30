@@ -125,6 +125,18 @@ function doPost(e) {
       case 'getFitMcuCertificates':
         result = apiGetFitMcuCertificates(token);
         break;
+      case 'getEligibleForMinePermit':
+        result = apiGetEligibleForMinePermit(token);
+        break;
+      case 'getApprovedMinePermits':
+        result = apiGetApprovedMinePermits(token);
+        break;
+      case 'uploadPhoto':
+        result = apiUploadPhoto(token, payload.fileName, payload.mimeType, payload.base64Data);
+        break;
+      case 'toggleUserStatus':
+        result = apiToggleUserStatus(token, payload.id, payload.status);
+        break;
       case 'syncPermitFromMcu':
         result = apiSyncPermitFromMcu(token);
         break;
@@ -651,6 +663,122 @@ function apiGetFitMcuCertificates(token) {
   return { success: true, certificates: certs };
 }
 
+/**
+ * Ambil daftar pekerja yang sudah COMPLETE syarat Mine Permit:
+ * (1) Sertifikat MCU berstatus FIT (belum expired) DAN (2) Induksi berstatus Approve
+ */
+function apiGetEligibleForMinePermit(token) {
+  const actor = requireSession_(token);
+  let induksis = dbReadAll('Induksi');
+  const mcus = dbReadAll('MCU');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    induksis = induksis.filter(function (i) {
+      return String(i.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const mcuByCert = {};
+  mcus.forEach(function (m) {
+    if (m.no_sertifikat) mcuByCert[String(m.no_sertifikat).trim().toUpperCase()] = m;
+  });
+
+  const eligible = [];
+  induksis.forEach(function (ind) {
+    if (String(ind.status || '').toLowerCase() !== 'approve') return;
+    const certKey = String(ind.no_sertifikat_mcu || '').trim().toUpperCase();
+    if (!certKey || !mcuByCert[certKey]) return;
+    const m = mcuByCert[certKey];
+    const st = String(m.status || '').toLowerCase();
+    const sm = String(m.status_medis || '').toLowerCase();
+    if (st.indexOf('sertifikat terbit') === -1 && sm !== 'fit') return;
+    const expInfo = computeExpiryInfo_(m.tanggal_expired);
+    if (expInfo.zone === 'expired') return;
+
+    eligible.push({
+      induksi_id: ind.id,
+      no_induksi: ind.no_registrasi,
+      sertifikat_induksi_url: ind.sertifikat_induksi_url || ind.file_url || '',
+      mcu_id: m.id,
+      no_sertifikat_mcu: m.no_sertifikat,
+      nama: ind.nama_karyawan || m.nama_karyawan || m.title,
+      nik: ind.nik || m.nik || '',
+      noid: ind.noid || m.noid || '',
+      jabatan: ind.jabatan || m.jabatan || '',
+      departemen: ind.departemen || m.departemen || '',
+      perusahaan: ind.perusahaan || m.perusahaan || '',
+      tanggal_expired: m.tanggal_expired || '',
+      hasil_mcu: m.hasil || 'Fit to Work'
+    });
+  });
+
+  return { success: true, eligible: eligible };
+}
+
+/**
+ * Ambil daftar Mine Permit yang sudah berstatus Approve untuk syarat pengajuan SIMPER
+ */
+function apiGetApprovedMinePermits(token) {
+  const actor = requireSession_(token);
+  let permits = dbReadAll('MinePermit');
+  if (actor.role === 'Kontraktor' && actor.perusahaan) {
+    permits = permits.filter(function (p) {
+      return String(p.perusahaan || '').toLowerCase() === String(actor.perusahaan).toLowerCase();
+    });
+  }
+  const approved = permits.filter(function (p) {
+    return String(p.status || '').toLowerCase() === 'approve';
+  }).map(function (p) {
+    const expInfo = computeExpiryInfo_(p.expired_date);
+    return {
+      mine_permit_id: p.id,
+      no_mine_permit: p.no_registrasi,
+      nama: p.nama,
+      nik: p.nik || '',
+      noid: p.noid || '',
+      jabatan: p.jabatan || '',
+      departemen: p.departemen || '',
+      perusahaan: p.perusahaan || '',
+      expired_date: p.expired_date || '',
+      expired_zone: expInfo.zone,
+      foto_url: p.foto_url || ''
+    };
+  });
+  return { success: true, permits: approved };
+}
+
+/**
+ * Upload pas foto karyawan untuk Kartu Mine Permit / SIMPER ke Google Drive (returns thumbnail URL)
+ */
+function apiUploadPhoto(token, fileName, mimeType, base64Data) {
+  const actor = requireSession_(token);
+  if (!base64Data) throw new Error('File foto kosong.');
+  const folder = getAttachmentFolder();
+  const decoded = Utilities.base64Decode(base64Data);
+  const safeName = 'PHOTO_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss_') + (fileName || 'foto.jpg');
+  const blob = Utilities.newBlob(decoded, mimeType || 'image/jpeg', safeName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const imgUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w400';
+  writeAuditLog(actor.email, actor.role, 'Drive', 'UPLOAD_PHOTO', 'Unggah pas foto ' + safeName);
+  return { success: true, fileId: file.getId(), fileName: safeName, url: imgUrl };
+}
+
+/**
+ * Aktifkan / Nonaktifkan akun pengguna — KHUSUS ROLE ADMIN
+ */
+function apiToggleUserStatus(token, id, newStatus) {
+  const actor = requireRoles_(token, ['Admin']);
+  if (!id) throw new Error('ID akun wajib diisi.');
+  if (String(id) === String(actor.id)) {
+    throw new Error('Anda tidak dapat menonaktifkan akun Admin Anda sendiri yang sedang login.');
+  }
+  const st = String(newStatus || 'Tidak aktif');
+  const updated = dbUpdate('Users', id, { status: st });
+  writeAuditLog(actor.email, actor.role, 'Master Account', 'TOGGLE_STATUS', 'Ubah status akun ' + (updated.email || id) + ' -> ' + st);
+  delete updated.password_hash;
+  delete updated.salt;
+  return { success: true, record: updated };
+}
+
 function apiSaveRecord(token, sheetName, payload) {
   const actor = requireSession_(token);
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
@@ -704,31 +832,116 @@ function apiSaveRecord(token, sheetName, payload) {
     }
   }
 
-  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib melampirkan Sertifikat MCU berstatus FIT!)
-  if (sheetName === 'MinePermit') {
+  // ATURAN KHUSUS INDUKSI (Poin 3 & 4: Wajib Sertifikat MCU FIT -> Upload Sertifikat Induksi -> Approval Owner/Admin)
+  if (sheetName === 'Induksi') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
     const certNo = String(data.no_sertifikat_mcu || '').trim();
     if (!certNo) {
-      throw new Error('SYARAT WAJIB: Pengajuan Mine Permit harus memilih Sertifikat MCU berstatus FIT (Sertifikat Terbit) dari Dokter Perusahaan.');
+      throw new Error('SYARAT WAJIB INDUKSI: Harap pilih Sertifikat MCU berstatus FIT dari Dokter Perusahaan terlebih dahulu.');
     }
     const mcuMatch = dbReadAll('MCU').find(function (m) {
       return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
     });
     if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
-      throw new Error('Sertifikat MCU "' + certNo + '" tidak ditemukan atau belum berstatus FIT dari Dokter Perusahaan.');
+      throw new Error('Sertifikat MCU "' + certNo + '" tidak valid atau belum berstatus FIT dari Dokter.');
     }
     if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
       throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
     }
-    const expInfo = computeExpiryInfo_(mcuMatch.tanggal_expired);
-    if (expInfo.zone === 'expired') {
-      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + '). Harap ajukan MCU baru terlebih dahulu.');
+    if (computeExpiryInfo_(mcuMatch.tanggal_expired).zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa. Ajukan MCU ulang terlebih dahulu.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('IND', 'Induksi', 'no_registrasi');
     }
     data.mcu_id = mcuMatch.id;
     data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    if (!data.nama_karyawan) data.nama_karyawan = mcuMatch.nama_karyawan || mcuMatch.title;
+    if (!data.nik) data.nik = mcuMatch.nik || '';
+    if (!data.noid) data.noid = mcuMatch.noid || '';
+    if (!data.jabatan) data.jabatan = mcuMatch.jabatan || '';
+    if (!data.departemen) data.departemen = mcuMatch.departemen || '';
+    if (!data.perusahaan) data.perusahaan = mcuMatch.perusahaan || '';
+    if (data.sertifikat_induksi_url && !data.file_url) data.file_url = data.sertifikat_induksi_url;
+    if (data.file_url && !data.sertifikat_induksi_url) data.sertifikat_induksi_url = data.file_url;
+    if (!data.id && !data.status) data.status = 'Open';
+  }
+
+  // ATURAN KHUSUS MINE PERMIT (Poin 5: Wajib Sertifikat MCU FIT + Induksi COMPLETE/Approve + Foto Identitas)
+  if (sheetName === 'MinePermit') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
+    const certNo = String(data.no_sertifikat_mcu || '').trim();
+    const indNo = String(data.no_induksi || '').trim();
+    if (!certNo || !indNo) {
+      throw new Error('SYARAT WAJIB MINE PERMIT: Pekerja harus sudah memiliki Sertifikat MCU (FIT) DAN Induksi berstatus Approve (Complete).');
+    }
+    const mcuMatch = dbReadAll('MCU').find(function (m) {
+      return String(m.no_sertifikat || '').trim().toUpperCase() === certNo.toUpperCase();
+    });
+    if (!mcuMatch || (String(mcuMatch.status_medis || '').toLowerCase() !== 'fit' && String(mcuMatch.status || '').toLowerCase().indexOf('sertifikat terbit') === -1)) {
+      throw new Error('Sertifikat MCU "' + certNo + '" belum berstatus FIT dari Dokter Perusahaan.');
+    }
+    if (computeExpiryInfo_(mcuMatch.tanggal_expired).zone === 'expired') {
+      throw new Error('Sertifikat MCU "' + certNo + '" sudah kedaluwarsa (' + mcuMatch.tanggal_expired + ').');
+    }
+    const indMatch = dbReadAll('Induksi').find(function (ind) {
+      return String(ind.no_registrasi || '').trim().toUpperCase() === indNo.toUpperCase()
+        && String(ind.status || '').toLowerCase() === 'approve';
+    });
+    if (!indMatch) {
+      throw new Error('Pengajuan Induksi "' + indNo + '" belum berstatus Approve (Complete) dari Owner/Admin.');
+    }
+    if (actor.role === 'Kontraktor' && String(mcuMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Sertifikat MCU "' + certNo + '" bukan milik perusahaan Anda.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('MP', 'MinePermit', 'no_registrasi');
+    }
+    data.mcu_id = mcuMatch.id;
+    data.no_sertifikat_mcu = mcuMatch.no_sertifikat;
+    data.induksi_id = indMatch.id;
+    data.no_induksi = indMatch.no_registrasi;
     if (!data.expired_date && mcuMatch.tanggal_expired) data.expired_date = mcuMatch.tanggal_expired;
     if (!data.nama && mcuMatch.nama_karyawan) data.nama = mcuMatch.nama_karyawan;
     if (!data.nik && mcuMatch.nik) data.nik = mcuMatch.nik;
     if (!data.noid && mcuMatch.noid) data.noid = mcuMatch.noid;
+    if (!data.id && !data.status) data.status = 'Open';
+  }
+
+  // ATURAN KHUSUS SIMPER (Poin 6: Wajib Mine Permit Approve + Upload Bukti Test Teori & Praktek)
+  if (sheetName === 'Simper') {
+    if (actor.role === 'Kontraktor') data.perusahaan = actor.perusahaan;
+    const mpNo = String(data.no_mine_permit || '').trim();
+    if (!mpNo) {
+      throw new Error('SYARAT WAJIB SIMPER: Karyawan harus sudah memiliki Mine Permit berstatus Approve terlebih dahulu.');
+    }
+    const mpMatch = dbReadAll('MinePermit').find(function (p) {
+      return String(p.no_registrasi || '').trim().toUpperCase() === mpNo.toUpperCase()
+        && String(p.status || '').toLowerCase() === 'approve';
+    });
+    if (!mpMatch) {
+      throw new Error('Mine Permit "' + mpNo + '" tidak ditemukan atau belum berstatus Approve.');
+    }
+    if (actor.role === 'Kontraktor' && String(mpMatch.perusahaan || '').toLowerCase() !== String(actor.perusahaan || '').toLowerCase()) {
+      throw new Error('Mine Permit "' + mpNo + '" bukan milik perusahaan Anda.');
+    }
+    if (!String(data.bukti_teori_url || '').trim() || !String(data.bukti_praktek_url || '').trim()) {
+      throw new Error('SYARAT WAJIB SIMPER: Bukti Test Teori DAN Bukti Test Praktek wajib diunggah sesuai unit yang diajukan.');
+    }
+    if (!data.id && (!data.no_registrasi || String(data.no_registrasi).trim() === '')) {
+      data.no_registrasi = generateAutoNumber_('SIMPER', 'Simper', 'no_registrasi');
+    }
+    data.mine_permit_id = mpMatch.id;
+    data.no_mine_permit = mpMatch.no_registrasi;
+    if (!data.nama) data.nama = mpMatch.nama;
+    if (!data.nik) data.nik = mpMatch.nik;
+    if (!data.noid) data.noid = mpMatch.noid;
+    if (!data.jabatan) data.jabatan = mpMatch.jabatan;
+    if (!data.departemen) data.departemen = mpMatch.departemen;
+    if (!data.perusahaan) data.perusahaan = mpMatch.perusahaan;
+    if (!data.foto_url && mpMatch.foto_url) data.foto_url = mpMatch.foto_url;
+    if (!data.expired_date && mpMatch.expired_date) data.expired_date = mpMatch.expired_date;
+    if (!data.id && !data.status) data.status = 'Open';
   }
 
   if (actor.role === 'Kontraktor' && sheetName !== 'MCU') {
@@ -918,6 +1131,9 @@ function apiDeleteRecord(token, sheetName, id) {
   if (!DB_SCHEMAS[sheetName]) throw new Error('Modul tidak dikenali: ' + sheetName);
   if (actor.role === 'Dokter') throw new Error('AKSES DITOLAK: Role Dokter tidak diizinkan menghapus data.');
   if (ADMIN_ONLY_SHEETS.indexOf(sheetName) !== -1 && actor.role !== 'Admin') throw new Error('AKSES DITOLAK.');
+  if (sheetName === 'Users' && String(id) === String(actor.id)) {
+    throw new Error('Anda tidak dapat menghapus akun Admin Anda sendiri yang sedang aktif.');
+  }
   if (actor.role === 'Kontraktor') {
     if (CONTRACTOR_ALLOWED_SHEETS.indexOf(sheetName) === -1) throw new Error('AKSES DITOLAK.');
     const oldRec = dbReadAll(sheetName).find(function (r) { return r.id === id; });
@@ -944,6 +1160,11 @@ function apiUpdateStatus(token, sheetName, id, newStatus, catatan) {
     }
   }
   const updates = { status: newStatus };
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  if (DB_SCHEMAS[sheetName].indexOf('approved_by') !== -1) {
+    updates.approved_by = actor.nama;
+    updates.approved_at = nowStr;
+  }
   if (catatan !== undefined && catatan !== '') {
     if (DB_SCHEMAS[sheetName].indexOf('catatan_approval') !== -1) updates.catatan_approval = catatan;
     else if (DB_SCHEMAS[sheetName].indexOf('catatan') !== -1) updates.catatan = catatan;
