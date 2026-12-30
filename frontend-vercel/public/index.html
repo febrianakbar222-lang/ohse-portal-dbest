@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D'BEST | PT Cemerlang Asa Mandiri</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <link href="./css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Global Loader -->
+  <div id="global-loader" class="d-none-strict">
+    <div class="text-center bg-white px-4 py-3 rounded-4 shadow">
+      <div class="spinner-border text-primary mb-2" role="status"></div>
+      <div class="small fw-semibold text-primary" id="loader-text">Memuat aplikasi...</div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- 0. PUBLIC LANDING PAGE (#landing-screen)                               -->
+  <!-- ====================================================================== -->
+  <div id="landing-screen">
+    <!-- Sticky Landing Navbar -->
+    <nav class="lp-nav">
+      <div class="container d-flex align-items-center justify-content-between">
+        <a href="javascript:void(0)" class="brand-mark" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+          <span class="brand-logo-wrap dyn-brand-logo"></span>
+          <div>
+            <div class="brand-wordmark lh-1 dyn-app-name">D'BEST</div>
+            <div class="text-muted dyn-company-name" style="font-size:11px;font-weight:600;">PT Cemerlang Asa Mandiri</div>
+          </div>
+        </a>
+
+        <div class="d-none d-lg-flex align-items-center gap-1">
+          <a href="#lp-fitur" class="lp-nav-link">Fitur Utama</a>
+          <a href="#lp-peran" class="lp-nav-link">4 Peran Akses</a>
+          <a href="#lp-alur" class="lp-nav-link">Alur Kerja</a>
+          <a href="#lp-kontak" class="lp-nav-link">Kontak</a>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-primary rounded-pill px-4 fw-semibold btn-sm py-2 shadow-sm" onclick="showLoginScreen()">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Masuk Portal
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="lp-hero">
+      <div class="container lp-hero-inner">
+        <div class="row align-items-center g-5">
+          <div class="col-lg-6">
+            <div class="lp-badge">
+              <i class="bi bi-shield-fill-check text-success"></i>
+              <span class="dyn-hero-badge">OHSE Digital Platform &bull; V3.1</span>
+            </div>
+            <h1 class="dyn-app-tagline">Periksa. Laporkan. Pulang selamat.</h1>
+            <p class="lead dyn-app-subtitle">
+              Platform digital terpadu OHSE pertambangan untuk mengelola MCU, verifikasi medis dokter, Induksi, Mine Permit, SIMPER, SPIP, Hazard Report, Safe Behaviour, PTW, dan Audit SMKP.
+            </p>
+            <div class="d-flex flex-wrap gap-3">
+              <button type="button" class="lp-btn-primary" onclick="showLoginScreen()">
+                Masuk ke Aplikasi <i class="bi bi-arrow-right ms-1"></i>
+              </button>
+              <a href="#lp-fitur" class="lp-btn-ghost">
+                <i class="bi bi-grid-1x2 me-1"></i>Lihat Fitur
+              </a>
+            </div>
+            <div class="d-flex flex-wrap gap-4 mt-4 pt-2 small text-white-50">
+              <span><i class="bi bi-check-circle-fill text-warning me-1"></i>Multi-Role RBAC (Admin, Owner, Dokter, Kontraktor)</span>
+              <span><i class="bi bi-check-circle-fill text-success me-1"></i>Custom Nama &amp; Logo Aplikasi</span>
+            </div>
+          </div>
+
+          <div class="col-lg-6">
+            <div class="lp-glass-board">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                  <div class="small text-white-50">Live Snapshot Database</div>
+                  <div class="fw-bold fs-5 text-white"><span class="dyn-app-name">D'BEST</span> Command Center</div>
+                </div>
+                <span class="badge rounded-pill bg-success px-3 py-2"><i class="bi bi-broadcast me-1"></i>Online</span>
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-6">
+                  <div class="lp-stat-box">
+                    <div class="small text-muted">Perusahaan Mitra</div>
+                    <div class="fs-3 fw-bold text-primary" id="lp-stat-corp">-</div>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="lp-stat-box">
+                    <div class="small text-muted">Manpower Terdaftar</div>
+                    <div class="fs-3 fw-bold text-success" id="lp-stat-mp">-</div>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="lp-stat-box">
+                    <div class="small text-muted">Mine Permit Aktif</div>
+                    <div class="fs-3 fw-bold text-warning" id="lp-stat-permit">-</div>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="lp-stat-box">
+                    <div class="small text-muted">Unit SPIP / Comm.</div>
+                    <div class="fs-3 fw-bold text-info" id="lp-stat-spip">-</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-3" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.18);">
+                <div class="small fw-semibold text-warning mb-1"><i class="bi bi-activity me-1"></i>Monitoring 5 Zona Masa Berlaku Otomatis</div>
+                <div class="d-flex flex-wrap gap-2" style="font-size:11.5px;">
+                  <span class="badge bg-danger">Expired</span>
+                  <span class="badge bg-orange">&le; 30 Hari</span>
+                  <span class="badge bg-warning text-dark">31-60 Hari</span>
+                  <span class="badge bg-success">&gt; 60 Hari</span>
+                  <span class="badge bg-secondary">Belum Diisi</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fitur Utama -->
+    <section id="lp-fitur" class="lp-section">
+      <div class="container">
+        <div class="text-center mb-5">
+          <div class="lp-eyebrow">Ekosistem Modul Lengkap</div>
+          <h2 class="fw-bold">Satu Portal untuk Seluruh Operasional OHSE</h2>
+          <p class="text-muted mx-auto" style="max-width:640px;">Dirancang mengikuti standar keselamatan pertambangan (SMKP Minerba) dan terhubung langsung dengan Google Sheets &amp; Google Drive.</p>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-success-subtle text-success"><i class="bi bi-heart-pulse"></i></div>
+              <h5 class="fw-bold">MCU &amp; Verifikasi Dokter</h5>
+              <p class="small text-muted mb-0">Pengajuan MCU kontraktor otomatis masuk antrean verifikasi medis oleh Dokter Perusahaan (Fit to Work / Fit with Note / Unfit) sebelum approval final Owner.</p>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-primary-subtle text-primary"><i class="bi bi-person-badge"></i></div>
+              <h5 class="fw-bold">Mine Permit, SIMPER &amp; Authority</h5>
+              <p class="small text-muted mb-0">Kelola izin masuk tambang, SIMPER operator, sertifikasi keahlian, sinkronisasi masa berlaku otomatis dari MCU, hingga cetak kartu langsung.</p>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-warning-subtle text-warning"><i class="bi bi-calendar2-check"></i></div>
+              <h5 class="fw-bold">Monitoring Masa Berlaku 5 Zona</h5>
+              <p class="small text-muted mb-0">Deteksi dini dokumen kedaluwarsa untuk MCU, Mine Permit, SIMPER, dan SPIP dengan kode warna Merah, Oranye, Kuning, Hijau, dan Abu-abu.</p>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-triangle"></i></div>
+              <h5 class="fw-bold">Hazard Report, Inspeksi &amp; BBS</h5>
+              <p class="small text-muted mb-0">Pelaporan Unsafe Action/Condition, inspeksi rutin area tambang, serta kartu observasi Safe Behaviour (12 aktivitas &amp; Stop Work Authority).</p>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-info-subtle text-info"><i class="bi bi-file-earmark-check"></i></div>
+              <h5 class="fw-bold">Perizinan Kerja Khusus (PTW)</h5>
+              <p class="small text-muted mb-0">8 jenis pekerjaan berisiko tinggi (Hot Work, Confined Space, Working at Height, Lifting, Electrical, B3, dll) dengan 7 tahap persetujuan hingga KTT.</p>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="lp-feature-card">
+              <div class="lp-feature-icon bg-secondary-subtle text-dark"><i class="bi bi-sliders"></i></div>
+              <h5 class="fw-bold">White-Label &amp; Log Aktivitas</h5>
+              <p class="small text-muted mb-0">Admin dapat mengganti Nama Aplikasi, Logo, Slogan, F.A.Q, &amp; Kontak secara instan serta memantau seluruh jejak audit di menu Log Aktivitas.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Peran Akses -->
+    <section id="lp-peran" class="lp-section lp-section-alt">
+      <div class="container">
+        <div class="text-center mb-5">
+          <div class="lp-eyebrow">Kontrol Akses Berbasis Peran (RBAC)</div>
+          <h2 class="fw-bold">4 Role Terpisah Sesuai Tanggung Jawab Lapangan</h2>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-md-6 col-xl-3">
+            <div class="lp-role-card">
+              <div class="lp-role-stripe" style="background:#7c3aed;"></div>
+              <span class="badge role-pill-Admin rounded-pill px-3 py-2 mb-3"><i class="bi bi-shield-lock me-1"></i>Role Admin</span>
+              <h5 class="fw-bold">Administrator Sistem</h5>
+              <ul class="small text-muted ps-3 mb-0">
+                <li>Edit Nama Aplikasi &amp; Ganti Logo</li>
+                <li>Akses eksklusif <strong>Log Aktivitas</strong></li>
+                <li>Kelola <strong>Edit Profile, F.A.Q, Contact</strong></li>
+                <li>Manajemen Akun &amp; Database Sheet</li>
+              </ul>
+            </div>
+          </div>
+          <div class="col-md-6 col-xl-3">
+            <div class="lp-role-card">
+              <div class="lp-role-stripe" style="background:#1d4ed8;"></div>
+              <span class="badge role-pill-Owner rounded-pill px-3 py-2 mb-3"><i class="bi bi-building-check me-1"></i>Role Owner</span>
+              <h5 class="fw-bold">OHSE Owner / Approver</h5>
+              <ul class="small text-muted ps-3 mb-0">
+                <li>Input &amp; kelola seluruh data OHSE</li>
+                <li>Approval / Reject semua pengajuan</li>
+                <li>Cetak Kartu Permit, SIMPER &amp; Stiker</li>
+                <li>Audit SMKP, Lingkungan &amp; CTMS</li>
+              </ul>
+            </div>
+          </div>
+          <div class="col-md-6 col-xl-3">
+            <div class="lp-role-card">
+              <div class="lp-role-stripe" style="background:#059669;"></div>
+              <span class="badge role-pill-Dokter rounded-pill px-3 py-2 mb-3"><i class="bi bi-heart-pulse me-1"></i>Role Dokter</span>
+              <h5 class="fw-bold">Dokter Perusahaan</h5>
+              <ul class="small text-muted ps-3 mb-0">
+                <li>Antrean khusus Verifikasi Hasil MCU</li>
+                <li>Tetapkan Fit to Work / Note / Unfit</li>
+                <li>Input catatan medis &amp; masa berlaku</li>
+                <li>Pantau status kesehatan Manpower</li>
+              </ul>
+            </div>
+          </div>
+          <div class="col-md-6 col-xl-3">
+            <div class="lp-role-card">
+              <div class="lp-role-stripe" style="background:#d97706;"></div>
+              <span class="badge role-pill-Kontraktor rounded-pill px-3 py-2 mb-3"><i class="bi bi-truck me-1"></i>Role Kontraktor</span>
+              <h5 class="fw-bold">Mitra Kerja / Pengaju</h5>
+              <ul class="small text-muted ps-3 mb-0">
+                <li>Terbatas pada pengelolaan pengajuan</li>
+                <li>Ajukan MCU, Induksi, Permit, SIMPER, SPIP, PTW &amp; Hazard</li>
+                <li>Data terisolasi khusus perusahaannya</li>
+                <li>Pantau status approval real-time</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Alur Kerja -->
+    <section id="lp-alur" class="lp-section">
+      <div class="container">
+        <div class="text-center mb-5">
+          <div class="lp-eyebrow">Workflow Digital</div>
+          <h2 class="fw-bold">Alur Pengajuan &amp; Verifikasi Terstruktur</h2>
+        </div>
+        <div class="row g-4 text-center">
+          <div class="col-md-3">
+            <div class="lp-step-num">1</div>
+            <h6 class="fw-bold">Pengajuan Kontraktor</h6>
+            <p class="small text-muted">Kontraktor menginput data MCU, Induksi, Permit, SIMPER, SPIP, atau PTW beserta berkas lampiran ke Google Drive.</p>
+          </div>
+          <div class="col-md-3">
+            <div class="lp-step-num">2</div>
+            <h6 class="fw-bold">Verifikasi Medis Dokter</h6>
+            <p class="small text-muted">Khusus MCU, Dokter Perusahaan memeriksa berkas medis dan menetapkan status Fit/Unfit sebelum dapat disetujui.</p>
+          </div>
+          <div class="col-md-3">
+            <div class="lp-step-num">3</div>
+            <h6 class="fw-bold">Approval Owner OHSE</h6>
+            <p class="small text-muted">Owner meninjau kelengkapan &amp; memberikan persetujuan final serta menerbitkan izin/kartu kerja.</p>
+          </div>
+          <div class="col-md-3">
+            <div class="lp-step-num">4</div>
+            <h6 class="fw-bold">Monitoring &amp; Jejak Audit</h6>
+            <p class="small text-muted">Masa berlaku terpantau otomatis dalam 5 zona warna dan setiap aktivitas terekam di Log Aktivitas Admin.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA & Contact -->
+    <section id="lp-kontak" class="pb-5">
+      <div class="container">
+        <div class="lp-cta-box text-center">
+          <h2 class="text-white fw-bold mb-2">Siap Mengelola Keselamatan Tambang Lebih Modern?</h2>
+          <p class="text-white-50 mb-4 mx-auto" style="max-width:560px;">Masuk menggunakan akun Admin, Owner, Dokter, atau Kontraktor Anda untuk mulai menggunakan <span class="dyn-app-name">D'BEST</span>.</p>
+          <button type="button" class="lp-btn-primary" onclick="showLoginScreen()">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Masuk ke Portal Sekarang
+          </button>
+          <div class="d-flex flex-wrap justify-content-center gap-4 mt-4 small text-white-50">
+            <span><i class="bi bi-envelope me-1 text-warning"></i><span class="dyn-contact-email">ohse.cam@camcoal.co.id</span></span>
+            <span><i class="bi bi-telephone me-1 text-warning"></i><span class="dyn-contact-phone">+62 541 000 0000</span></span>
+            <span><i class="bi bi-geo-alt me-1 text-warning"></i><span class="dyn-contact-address">Site Loa Kulu, Kalimantan Timur</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="lp-footer">
+      <div class="container text-center small">
+        <div class="fw-bold text-white mb-1"><span class="dyn-app-name">D'BEST</span> &mdash; <span class="dyn-company-name">PT Cemerlang Asa Mandiri</span></div>
+        <div class="dyn-footer-text">&copy; Copyright OHSE - PT CAM Development ICT 2026 V3 OZU &middot; Google Apps Script</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- 1. LOGIN SCREEN (#login-screen)                                        -->
+  <!-- ====================================================================== -->
+  <main id="login-screen" class="d-none-strict">
+    <div class="login-card">
+      <div class="login-topbar">
+        <div class="brand-mark">
+          <span class="brand-logo-wrap dyn-brand-logo"></span>
+          <span class="brand-wordmark dyn-app-name">D'BEST</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" onclick="showLandingScreen()">
+          <i class="bi bi-arrow-left me-1"></i>Beranda
+        </button>
+      </div>
+
+      <div class="login-hero-wave">
+        <div class="login-hero-text">
+          <div class="login-hero-slogan dyn-app-tagline">Periksa. Laporkan. Pulang selamat.</div>
+          <div class="login-hero-accent"></div>
+        </div>
+        <div class="login-hero-visual">
+          <div class="login-arch-frame">
+            <i class="bi bi-truck-front-fill text-warning fs-1 mb-1"></i>
+            <div class="small fw-bold text-white dyn-app-name">D'BEST</div>
+            <div class="text-white-50 dyn-company-name" style="font-size:11px;">PT Cemerlang Asa Mandiri</div>
+            <div class="login-helmet-badge" title="Safety First"><i class="bi bi-shield-fill-check"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-form-body">
+        <h1>Selamat datang kembali</h1>
+        <p class="login-subtitle">Masuk ke akun <strong class="dyn-app-name">D'BEST</strong> Anda (Admin / Owner / Dokter / Kontraktor).</p>
+
+        <form id="login-form" onsubmit="handleLoginSubmit(event)">
+          <div class="pill-input-group">
+            <i class="bi bi-envelope input-icon-left"></i>
+            <input type="email" id="login-email" class="pill-input" placeholder="Email" required autocomplete="username">
+          </div>
+
+          <div class="pill-input-group mb-1">
+            <i class="bi bi-lock input-icon-left"></i>
+            <input type="password" id="login-password" class="pill-input" placeholder="Kata sandi" required autocomplete="current-password">
+            <button type="button" class="pill-toggle-pass" onclick="toggleLoginPassword()" title="Tampilkan kata sandi">
+              <i class="bi bi-eye" id="toggle-pass-icon"></i>
+            </button>
+          </div>
+
+          <div class="text-end mb-3">
+            <a href="javascript:void(0)" class="small fw-semibold" onclick="showForgotPasswordInfo()">Lupa kata sandi?</a>
+          </div>
+
+          <div class="captcha-row">
+            <div class="pill-input-group flex-grow-1 mb-0">
+              <i class="bi bi-shield-check input-icon-left"></i>
+              <input type="text" id="login-captcha" class="pill-input text-uppercase" placeholder="Ketik kode" maxlength="4" required autocomplete="off">
+            </div>
+            <div class="captcha-canvas-wrap">
+              <canvas id="captcha-canvas" width="94" height="36" title="Klik untuk muat kode baru" onclick="refreshCaptcha()"></canvas>
+              <button type="button" class="btn btn-sm btn-link text-secondary p-1" onclick="refreshCaptcha()" title="Muat kode captcha baru">
+                <i class="bi bi-arrow-clockwise fs-6"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-login-pill" id="btn-login-submit">
+            <span>Masuk</span>
+            <i class="bi bi-arrow-right"></i>
+          </button>
+        </form>
+
+        <div class="login-footer-note">
+          Belum punya akun? Hubungi Administrator <span class="dyn-company-name">PT Cemerlang Asa Mandiri</span>.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ====================================================================== -->
+  <!-- 2. AUTHENTICATED APP SHELL (#app-shell)                                -->
+  <!-- ====================================================================== -->
+  <div id="app-shell" class="d-none-strict">
+
+    <header id="header" class="header">
+      <div class="header-left">
+        <a href="javascript:void(0)" class="logo" onclick="navigate('dashboard')">
+          <span class="brand-logo-wrap dyn-brand-logo"></span>
+          <span class="dyn-app-name">D'BEST</span>
+        </a>
+        <i class="bi bi-list toggle-sidebar-btn" onclick="toggleSidebar()" title="Buka/Tutup Menu"></i>
+      </div>
+
+      <nav class="header-nav">
+        <a class="nav-icon" href="javascript:void(0)" onclick="openQuickSearch()" title="Cari Cepat Modul">
+          <i class="bi bi-search"></i>
+        </a>
+
+        <!-- Notifications Bell (Admin, Owner, Dokter) -->
+        <div class="dropdown" data-roles="Admin,Owner,Dokter">
+          <a class="nav-icon" href="javascript:void(0)" data-bs-toggle="dropdown" title="Notifikasi Antrean">
+            <i class="bi bi-bell"></i>
+            <span class="badge bg-danger badge-number" id="hdr-notif-count">0</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" style="width:280px;border-radius:14px;">
+            <li class="dropdown-header fw-bold text-primary">Antrean Menunggu Tindakan</li>
+            <li><hr class="dropdown-divider my-1"></li>
+            <li data-roles="Admin,Dokter">
+              <a class="dropdown-item rounded-3 d-flex justify-content-between align-items-center py-2" href="javascript:void(0)" onclick="navigate('verifikasi_mcu')">
+                <span><i class="bi bi-heart-pulse text-success me-2"></i>Verifikasi Medis MCU</span>
+                <span class="badge bg-success rounded-pill" id="hdr-notif-mcu-dokter">0</span>
+              </a>
+            </li>
+            <li data-roles="Admin,Owner">
+              <a class="dropdown-item rounded-3 d-flex justify-content-between align-items-center py-2" href="javascript:void(0)" onclick="navigate('out_mcu')">
+                <span><i class="bi bi-activity text-warning me-2"></i>Approval MCU (Owner)</span>
+                <span class="badge bg-warning text-dark rounded-pill" id="hdr-notif-mcu">0</span>
+              </a>
+            </li>
+            <li data-roles="Admin,Owner">
+              <a class="dropdown-item rounded-3 d-flex justify-content-between align-items-center py-2" href="javascript:void(0)" onclick="navigate('out_induksi')">
+                <span><i class="bi bi-person-check text-primary me-2"></i>Approval Induksi</span>
+                <span class="badge bg-primary rounded-pill" id="hdr-notif-induksi">0</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <a class="nav-icon" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('cuti')" title="Cuti Tahunan">
+          <i class="bi bi-calendar-check"></i>
+        </a>
+
+        <a class="nav-icon" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('fieldbreak')" title="Field Break">
+          <i class="bi bi-broadcast"></i>
+        </a>
+
+        <!-- User Profile Dropdown -->
+        <div class="dropdown ms-1">
+          <a class="header-profile-btn dropdown-toggle" href="javascript:void(0)" data-bs-toggle="dropdown">
+            <span class="avatar-circle" id="hdr-avatar-initials">OH</span>
+            <span class="d-none d-md-inline" id="hdr-user-name">User</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" style="width:240px;border-radius:14px;">
+            <li class="px-3 py-2 text-center">
+              <div class="fw-bold text-primary" id="dd-user-name">User</div>
+              <div class="small text-muted mb-1" id="dd-user-company">-</div>
+              <span class="badge rounded-pill px-3" id="dd-user-role">Role</span>
+            </li>
+            <li><hr class="dropdown-divider my-1"></li>
+            <!-- Khusus Role Admin: Pengaturan, Log Aktivitas, Profile, FAQ, Contact -->
+            <li data-roles="Admin"><a class="dropdown-item rounded-3" href="javascript:void(0)" onclick="navigate('app_settings')"><i class="bi bi-palette me-2 text-primary"></i>Nama &amp; Logo Aplikasi</a></li>
+            <li data-roles="Admin"><a class="dropdown-item rounded-3" href="javascript:void(0)" onclick="navigate('log_aktivitas')"><i class="bi bi-journal-code me-2 text-primary"></i>Log Aktivitas</a></li>
+            <li data-roles="Admin"><a class="dropdown-item rounded-3" href="javascript:void(0)" onclick="navigate('myprofile')"><i class="bi bi-person me-2"></i>Edit Profile</a></li>
+            <li data-roles="Admin"><a class="dropdown-item rounded-3" href="javascript:void(0)" onclick="navigate('faq')"><i class="bi bi-question-circle me-2"></i>F.A.Q</a></li>
+            <li data-roles="Admin"><a class="dropdown-item rounded-3" href="javascript:void(0)" onclick="navigate('contact')"><i class="bi bi-envelope me-2"></i>Contact</a></li>
+            <li data-roles="Admin"><hr class="dropdown-divider my-1"></li>
+            <li><a class="dropdown-item rounded-3 text-danger" href="javascript:void(0)" onclick="handleLogout()"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</a></li>
+          </ul>
+        </div>
+      </nav>
+    </header>
+
+    <!-- RBAC-Filtered Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="px-2 pb-2 mb-2 border-bottom d-flex align-items-center justify-content-between">
+        <span class="small text-muted fw-semibold">Mode Akses</span>
+        <span class="badge rounded-pill" id="sb-role-badge">Role</span>
+      </div>
+
+      <ul class="sidebar-nav" id="sidebar-nav">
+
+        <!-- 1. Dashboard (Semua Role) -->
+        <li class="nav-item" data-roles="Admin,Owner,Dokter,Kontraktor">
+          <a class="nav-link active-link" data-route="dashboard" onclick="navigate('dashboard')">
+            <i class="bi bi-grid menu-ic"></i><span>Dashboard</span>
+          </a>
+        </li>
+
+        <!-- Khusus Dokter & Admin: Verifikasi Medis MCU -->
+        <li class="nav-heading" data-roles="Admin,Dokter">Klinik &amp; Medis</li>
+        <li class="nav-item" data-roles="Admin,Dokter">
+          <a class="nav-link" data-route="verifikasi_mcu" onclick="navigate('verifikasi_mcu')">
+            <i class="bi bi-heart-pulse menu-ic"></i><span>Verifikasi MCU (Dokter)</span>
+          </a>
+        </li>
+
+        <!-- 2. HISTORY / PENGAJUAN UTAMA -->
+        <li class="nav-item" data-roles="Admin,Owner,Dokter,Kontraktor">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-history">
+            <i class="bi bi-clock-history menu-ic"></i><span id="lbl-nav-history">HISTORY &amp; PENGAJUAN</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-history" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li data-roles="Admin,Owner,Dokter,Kontraktor"><a data-route="mcu" onclick="navigate('mcu')"><i class="bi bi-circle-fill"></i>MCU</a></li>
+            <li data-roles="Admin,Owner,Dokter,Kontraktor"><a data-route="manpower" onclick="navigate('manpower')"><i class="bi bi-circle-fill"></i>Data Karyawan</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="induksi" onclick="navigate('induksi')"><i class="bi bi-circle-fill"></i>Induction</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="permit" onclick="navigate('permit')"><i class="bi bi-circle-fill"></i>Mine Permit</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="simper" onclick="navigate('simper')"><i class="bi bi-circle-fill"></i>Simper</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="authority" onclick="navigate('authority')"><i class="bi bi-circle-fill"></i>Authority</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="hazard" onclick="navigate('hazard')"><i class="bi bi-circle-fill"></i>Hazard Report</a></li>
+            <li data-roles="Admin,Owner"><a data-route="inspeksi" onclick="navigate('inspeksi')"><i class="bi bi-circle-fill"></i>Inspeksi</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="spip" onclick="navigate('spip')"><i class="bi bi-circle-fill"></i>SPIP</a></li>
+            <li data-roles="Admin,Owner,Kontraktor"><a data-route="uji" onclick="navigate('uji')"><i class="bi bi-circle-fill"></i>Uji Kelayakan</a></li>
+          </ul>
+        </li>
+
+        <!-- 3. LINGKUNGAN (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-lingkungan">
+            <i class="bi bi-tree menu-ic"></i><span>LINGKUNGAN</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-lingkungan" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="audit_lingkungan" onclick="navigate('audit_lingkungan')"><i class="bi bi-circle-fill"></i>Audit Lingkungan</a></li>
+            <li><a data-route="peserta_audit" onclick="navigate('peserta_audit')"><i class="bi bi-circle-fill"></i>Peserta Audit</a></li>
+          </ul>
+        </li>
+
+        <!-- 4. SMKP (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-smkp">
+            <i class="bi bi-shield-check menu-ic"></i><span>SMKP</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-smkp" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="audit_smkp" onclick="navigate('audit_smkp')"><i class="bi bi-circle-fill"></i>Audit SMKP</a></li>
+            <li><a data-route="ptpkkp" onclick="navigate('ptpkkp')"><i class="bi bi-circle-fill"></i>PTPKKP</a></li>
+            <li data-roles="Admin"><a data-route="aturan_audit" onclick="navigate('aturan_audit')"><i class="bi bi-circle-fill"></i>Aturan Akses Audit</a></li>
+          </ul>
+        </li>
+
+        <!-- 5. SAFE BEHAVIOUR (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-bbs">
+            <i class="bi bi-person-check menu-ic"></i><span>SAFE BEHAVIOUR</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-bbs" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="bbs_dashboard" onclick="navigate('bbs_dashboard')"><i class="bi bi-circle-fill"></i>Dashboard</a></li>
+            <li><a data-route="bbs_observasi" onclick="navigate('bbs_observasi')"><i class="bi bi-circle-fill"></i>Kartu Observasi</a></li>
+            <li><a data-route="bbs_baru" onclick="navigate('bbs_baru')"><i class="bi bi-circle-fill"></i>Observasi Baru</a></li>
+            <li><a data-route="bbs_tindakan" onclick="navigate('bbs_tindakan')"><i class="bi bi-circle-fill"></i>Tindakan Perbaikan</a></li>
+            <li><a data-route="bbs_katalog" onclick="navigate('bbs_katalog')"><i class="bi bi-circle-fill"></i>Katalog Perilaku</a></li>
+          </ul>
+        </li>
+
+        <!-- 6. KUIS LIVE (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-kuislive">
+            <i class="bi bi-lightning-charge menu-ic"></i><span>KUIS LIVE</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-kuislive" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="kuis_live" onclick="navigate('kuis_live')"><i class="bi bi-circle-fill"></i>Bank Kuis</a></li>
+            <li><a data-route="kuis_sesi" onclick="navigate('kuis_sesi')"><i class="bi bi-circle-fill"></i>Laporan Sesi</a></li>
+            <li><a data-route="kuis_doorprize" onclick="navigate('kuis_doorprize')"><i class="bi bi-circle-fill"></i>Door Prize</a></li>
+          </ul>
+        </li>
+
+        <!-- 7. CTMS (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-ctms">
+            <i class="bi bi-folder2-open menu-ic"></i><span>CTMS</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-ctms" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="ctms_sop" onclick="navigate('ctms_sop')"><i class="bi bi-circle-fill"></i>SOP</a></li>
+            <li><a data-route="ctms_kebijakan" onclick="navigate('ctms_kebijakan')"><i class="bi bi-circle-fill"></i>Kebijakan</a></li>
+            <li><a data-route="ctms_manual" onclick="navigate('ctms_manual')"><i class="bi bi-circle-fill"></i>Manual</a></li>
+            <li><a data-route="ctms_wi" onclick="navigate('ctms_wi')"><i class="bi bi-circle-fill"></i>WI</a></li>
+            <li><a data-route="ctms_forms" onclick="navigate('ctms_forms')"><i class="bi bi-circle-fill"></i>Forms</a></li>
+            <li><a data-route="ctms_distribusi" onclick="navigate('ctms_distribusi')"><i class="bi bi-circle-fill"></i>Distribusi Doc</a></li>
+            <li><a data-route="legal_permit" onclick="navigate('legal_permit')"><i class="bi bi-circle-fill"></i>Perizinan (Legal)</a></li>
+            <li><a data-route="kepatuhan" onclick="navigate('kepatuhan')"><i class="bi bi-circle-fill"></i>Kepatuhan Peraturan</a></li>
+          </ul>
+        </li>
+
+        <!-- 8. Master Data (Owner & Admin; Add Account khusus Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-masterdata">
+            <i class="bi bi-hdd-stack menu-ic"></i><span>Master Data</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-masterdata" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="perusahaan" onclick="navigate('perusahaan')"><i class="bi bi-circle-fill"></i>Perusahaan</a></li>
+            <li><a data-route="unit_simper" onclick="navigate('unit_simper')"><i class="bi bi-circle-fill"></i>Unit</a></li>
+            <li><a data-route="type_unit" onclick="navigate('type_unit')"><i class="bi bi-circle-fill"></i>Type Unit Simper</a></li>
+            <li><a data-route="unit_comm" onclick="navigate('unit_comm')"><i class="bi bi-circle-fill"></i>Unit Commissioning</a></li>
+            <li data-roles="Admin"><a data-route="accounts" onclick="navigate('accounts')"><i class="bi bi-circle-fill"></i>Add Account</a></li>
+          </ul>
+        </li>
+
+        <!-- 9. MASTER PENAMBAHAN (Admin, Owner, Kontraktor) -->
+        <li class="nav-item" data-roles="Admin,Owner,Kontraktor">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-penambahan">
+            <i class="bi bi-layout-text-window-reverse menu-ic"></i><span>PENAMBAHAN &amp; PERPANJANGAN</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-penambahan" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="penambahan_simper" onclick="navigate('penambahan_simper')"><i class="bi bi-circle-fill"></i>Penambahan Simper</a></li>
+            <li><a data-route="perpanjangan_permit" onclick="navigate('perpanjangan_permit')"><i class="bi bi-circle-fill"></i>Perpanjangan Permit</a></li>
+            <li><a data-route="perpanjangan_simper" onclick="navigate('perpanjangan_simper')"><i class="bi bi-circle-fill"></i>Perpanjangan Simper</a></li>
+          </ul>
+        </li>
+
+        <!-- 10. Outstanding Approval (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-outstanding">
+            <i class="bi bi-hourglass-split menu-ic"></i><span>Approval / Outstanding</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-outstanding" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="out_mcu" onclick="navigate('out_mcu')"><i class="bi bi-circle-fill"></i>MCU (Siap Approve)</a></li>
+            <li><a data-route="out_induksi" onclick="navigate('out_induksi')"><i class="bi bi-circle-fill"></i>Induction Outstanding</a></li>
+            <li><a data-route="out_spip" onclick="navigate('out_spip')"><i class="bi bi-circle-fill"></i>SPIP Outstanding</a></li>
+            <li><a data-route="out_simper" onclick="navigate('out_simper')"><i class="bi bi-circle-fill"></i>Simper Outstanding</a></li>
+          </ul>
+        </li>
+
+        <!-- 11. Campaign (Owner & Admin) -->
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-campaign">
+            <i class="bi bi-megaphone menu-ic"></i><span>Campaign</span><i class="bi bi-chevron-down chevron"></i>
+          </a>
+          <ul id="nav-campaign" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+            <li><a data-route="campaign_content" onclick="navigate('campaign_content')"><i class="bi bi-circle-fill"></i>Content</a></li>
+            <li><a data-route="campaign_article" onclick="navigate('campaign_article')"><i class="bi bi-circle-fill"></i>Article</a></li>
+          </ul>
+        </li>
+
+        <!-- 12. Monitoring -->
+        <li class="nav-heading" data-roles="Admin,Owner,Dokter,Kontraktor">Monitoring</li>
+        <li class="nav-item" data-roles="Admin,Owner,Dokter,Kontraktor">
+          <a class="nav-link" data-route="monitoring" onclick="navigate('monitoring')">
+            <i class="bi bi-calendar2-check menu-ic"></i><span>Masa Berlaku</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link" data-route="riwayat_karyawan" onclick="navigate('riwayat_karyawan')">
+            <i class="bi bi-person-vcard menu-ic"></i><span>Riwayat Karyawan</span>
+          </a>
+        </li>
+
+        <!-- 13. Aktivitas -->
+        <li class="nav-heading" data-roles="Admin,Owner,Kontraktor">Aktivitas</li>
+        <li class="nav-item" data-roles="Admin,Owner,Kontraktor">
+          <a class="nav-link" data-route="ptw" onclick="navigate('ptw')">
+            <i class="bi bi-file-earmark-check menu-ic"></i><span>Perizinan Kerja (PTW)</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link" data-route="fieldbreak" onclick="navigate('fieldbreak')">
+            <i class="bi bi-broadcast menu-ic"></i><span>Field Break</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin,Owner">
+          <a class="nav-link" data-route="cuti" onclick="navigate('cuti')">
+            <i class="bi bi-calendar-check menu-ic"></i><span>Cuti Tahunan</span>
+          </a>
+        </li>
+
+        <!-- 14. MENU KHUSUS ROLE ADMIN (Branding, Log Aktivitas, Sistem, Profile, FAQ, Contact) -->
+        <li class="nav-heading" data-roles="Admin">Menu Khusus Admin</li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="app_settings" onclick="navigate('app_settings')">
+            <i class="bi bi-palette menu-ic"></i><span>Nama &amp; Logo Aplikasi</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="log_aktivitas" onclick="navigate('log_aktivitas')">
+            <i class="bi bi-journal-code menu-ic"></i><span>Log Aktivitas</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="admin_sistem" onclick="navigate('admin_sistem')">
+            <i class="bi bi-hdd-network menu-ic"></i><span>Administrasi Sistem</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="myprofile" onclick="navigate('myprofile')">
+            <i class="bi bi-person menu-ic"></i><span>Edit Profile</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="faq" onclick="navigate('faq')">
+            <i class="bi bi-question-circle menu-ic"></i><span>F.A.Q</span>
+          </a>
+        </li>
+        <li class="nav-item" data-roles="Admin">
+          <a class="nav-link" data-route="contact" onclick="navigate('contact')">
+            <i class="bi bi-envelope menu-ic"></i><span>Contact</span>
+          </a>
+        </li>
+      </ul>
+    </aside>
+
+    <!-- Main Dynamic Content -->
+    <main id="main">
+      <div class="pagetitle d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <nav>
+            <ol class="breadcrumb">
+              <li class="breadcrumb-item"><a href="javascript:void(0)" onclick="navigate('dashboard')">Home</a></li>
+              <li class="breadcrumb-item active" id="page-breadcrumb">Dashboard</li>
+            </ol>
+          </nav>
+        </div>
+        <div id="page-actions"></div>
+      </div>
+
+      <div id="view-container"></div>
+    </main>
+
+    <footer id="footer">
+      <div class="dyn-footer-text">&copy; Copyright OHSE - PT CAM Development ICT 2026 V3 OZU &middot; Google Apps Script</div>
+    </footer>
+
+    <button type="button" class="mas-selamat-btn" onclick="openMasSelamat()" title="Asisten Keselamatan OHSE">
+      <span class="bg-warning text-dark rounded-circle d-inline-flex align-items-center justify-content-center" style="width:28px;height:28px;">
+        <i class="bi bi-shield-fill-check"></i>
+      </span>
+      <span>Mas Selamat</span>
+    </button>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- REUSABLE MODALS (Form, Detail/Approval, Verifikasi Medis Dokter)       -->
+  <!-- ====================================================================== -->
+  <div class="modal fade" id="formModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold text-primary" id="formModalTitle">Tambah Data</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="dynamic-record-form" onsubmit="handleSaveDynamicForm(event)">
+          <div class="modal-body" id="formModalBody"></div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-light border rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary rounded-pill px-4">
+              <i class="bi bi-check2-circle me-1"></i>Simpan Data
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold text-primary" id="detailModalTitle">Detail Data</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="detailModalBody"></div>
+        <div class="modal-footer border-top d-flex flex-wrap justify-content-between gap-2" id="detailModalFooter"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Khusus Verifikasi Medis MCU oleh Dokter -->
+  <div class="modal fade" id="doctorVerifyModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header bg-success text-white rounded-top-4">
+          <h5 class="modal-title fw-bold text-white"><i class="bi bi-heart-pulse me-2"></i>Verifikasi Hasil Medical Check Up (Dokter)</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="doctor-verify-form" onsubmit="handleSubmitDoctorVerify(event)">
+          <div class="modal-body" id="doctorVerifyBody"></div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-light border rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-success rounded-pill px-4">
+              <i class="bi bi-check2-all me-1"></i>Simpan Verifikasi Medis
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
