@@ -179,6 +179,11 @@ async function gasCall(fnName, ...args) {
     case 'apiDoctorVerifyMcu':
       action = 'doctorVerifyMcu'; token = args[0] || '';
       payload = { id: args[1], data: args[2] || {} }; break;
+    case 'apiSubmitMcuFollowUp':
+      action = 'submitMcuFollowUp'; token = args[0] || '';
+      payload = { id: args[1], data: args[2] || {} }; break;
+    case 'apiGetFitMcuCertificates':
+      action = 'getFitMcuCertificates'; token = args[0] || ''; break;
     case 'apiSyncPermitFromMcu':
       action = 'syncPermitFromMcu'; token = args[0] || ''; break;
     case 'apiUploadAttachment':
@@ -244,13 +249,13 @@ function statusBadge(status) {
   const s = String(status || '-');
   const l = s.toLowerCase();
   let cls = 'bg-secondary-subtle text-secondary';
-  if (['approve', 'aktif', 'ditutup', 'closed', 'selesai', 'divalidasi', 'publish', 'comply', 'emas', 'hijau', 'proaktif', 'resilient', 'disahkan ktt', 'verified medis', 'fit to work'].includes(l)) {
+  if (['approve', 'aktif', 'ditutup', 'closed', 'selesai', 'divalidasi', 'publish', 'comply', 'emas', 'hijau', 'proaktif', 'resilient', 'disahkan ktt', 'verified medis', 'fit to work', 'fit', 'sertifikat terbit (fit)'].includes(l)) {
     cls = 'bg-success-subtle text-success';
-  } else if (['open', 'proses', 'menunggu validasi', 'menunggu approval', 'menunggu approval owner', 'diajukan', 'disetujui ohse', 'berlangsung', 'biru', 'terencana', 'tindak lanjut'].includes(l)) {
+  } else if (['open', 'proses', 'menunggu validasi', 'menunggu approval', 'menunggu approval owner', 'menunggu verifikasi follow up', 'verifikasi follow up', 'diajukan', 'disetujui ohse', 'berlangsung', 'biru', 'terencana', 'tindak lanjut'].includes(l)) {
     cls = 'bg-primary-subtle text-primary';
-  } else if (['menunggu dokter', 'menunggu pemeriksaan', 'waspada', 'pemenuhan tipis', 'draft', 'dikembalikan', 'perak', 'reaktif', 'belum dibaca', 'fit with note'].includes(l)) {
+  } else if (['menunggu dokter', 'menunggu verifikasi dokter', 'menunggu pemeriksaan', 'waspada', 'pemenuhan tipis', 'draft', 'dikembalikan', 'perak', 'reaktif', 'belum dibaca', 'fit with note'].includes(l)) {
     cls = 'bg-warning-subtle text-dark';
-  } else if (['reject', 'ditolak', 'expired', 'tidak aktif', 'nonaktif', 'not comply', 'merah', 'hitam', 'terbuka', 'dibatalkan', 'dasar', 'rujukan / perlu tindak lanjut', 'perlu rujukan / unfit', 'unfit temporary', 'unfit permanent'].includes(l)) {
+  } else if (['reject', 'ditolak', 'expired', 'tidak aktif', 'nonaktif', 'not comply', 'merah', 'hitam', 'terbuka', 'dibatalkan', 'dasar', 'rujukan / perlu tindak lanjut', 'perlu rujukan / unfit', 'unfit temporary', 'unfit permanent', 'perlu follow up', 'follow up'].includes(l)) {
     cls = 'bg-danger-subtle text-danger';
   }
   return `<span class="badge rounded-pill ${cls} px-2 py-1 fw-semibold">${esc(s)}</span>`;
@@ -513,7 +518,7 @@ const MODULE_CONFIGS = {
     hasZoneCards: true, hasApproval: true, hasCompanyFilter: true, hasSyncMcu: true, printableType: 'MINE PERMIT CARD',
     columns: [
       { key: 'no_registrasi', label: 'No Registrasi' },
-      { key: 'tanggal', label: 'Tanggal' },
+      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)' },
       { key: 'noid', label: 'Noid' },
       { key: 'nama', label: 'Nama Employee' },
       { key: 'jabatan', label: 'Jabatan' },
@@ -522,6 +527,7 @@ const MODULE_CONFIGS = {
       { key: 'status', label: 'Status', type: 'status' }
     ],
     fields: [
+      { key: 'no_sertifikat_mcu', label: 'Sertifikat MCU (FIT)', required: true },
       { key: 'no_registrasi', label: 'No Register Permit', required: true },
       { key: 'tanggal', label: 'Tanggal Pengajuan', type: 'date', required: true },
       { key: 'noid', label: 'Noid', required: true },
@@ -537,7 +543,7 @@ const MODULE_CONFIGS = {
       { key: 'expired_date', label: 'Expired MCU / Permit', type: 'date' },
       { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Approve', 'Reject'], defaultValue: 'Open', ownerOnly: true },
       { key: 'catatan', label: 'Catatan', type: 'textarea' },
-      { key: 'file_url', label: 'Berkas Permit (MCU/KTP/SPDK)', type: 'file' }
+      { key: 'file_url', label: 'Berkas Permit (KTP/SPDK)', type: 'file' }
     ]
   },
 
@@ -985,7 +991,8 @@ async function navigate(route, params = {}) {
   document.getElementById('page-actions').innerHTML = '';
 
   if (route === 'dashboard') return renderDashboard();
-  if (route === 'verifikasi_mcu') return renderDoctorMcuPage();
+  if (route === 'mcu') return renderMcuPage(false);
+  if (route === 'verifikasi_mcu') return renderMcuPage(true);
   if (route === 'app_settings') return renderAppSettingsPage();
   if (route === 'log_aktivitas') return renderActivityLogPage();
   if (route === 'monitoring') return renderMonitoringPage();
@@ -1308,120 +1315,659 @@ function renderDashboardCharts(d) {
 }
 
 /* ============================================================================
- * 6. HALAMAN KHUSUS ROLE DOKTER: VERIFIKASI MCU (/verifikasi_mcu)
+ * 6. MODUL MCU TERPADU (PENGAJUAN, VERIFIKASI DOKTER, FOLLOW UP, SERTIFIKAT & RUJUKAN)
  * ============================================================================ */
-async function renderDoctorMcuPage() {
-  document.getElementById('page-title').textContent = 'Verifikasi Hasil Medical Check Up (Dokter)';
-  document.getElementById('page-breadcrumb').textContent = 'Klinik & Medis / Verifikasi MCU';
-  showLoader('Memuat antrean MCU...');
+APP.mcuTab = 'all';
+APP.mcuDoctorMode = false;
+APP.followUpMcuId = null;
+APP.fitMcuCertsCache = [];
 
+async function renderMcuPage(doctorMode) {
+  APP.mcuDoctorMode = !!doctorMode;
+  APP.mcuTab = doctorMode ? 'queue' : 'all';
+  document.getElementById('page-title').textContent = doctorMode
+    ? 'Verifikasi Hasil Medical Check Up (Dokter Perusahaan)'
+    : 'Medical Check Up (MCU) & Sertifikat Kelayakan';
+  document.getElementById('page-breadcrumb').textContent = doctorMode
+    ? 'Klinik & Medis / Verifikasi MCU Dokter'
+    : 'History / Medical Check Up (MCU)';
+
+  const btns = [];
+  btns.push(`<button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="exportCurrentCsv()"><i class="bi bi-download me-1"></i>Export CSV</button>`);
+  if (!isRole('Dokter')) {
+    btns.push(`<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="openMcuCreateModal()"><i class="bi bi-plus-lg me-1"></i>Ajukan Hasil MCU</button>`);
+  }
+  document.getElementById('page-actions').innerHTML = `<div class="d-flex flex-wrap gap-2">${btns.join('')}</div>`;
+
+  showLoader('Memuat data MCU...');
   try {
     const res = await gasCall('apiGetModuleData', APP.token, 'MCU', null);
     APP.moduleDataCache = res.rows || [];
+    if (res.companies && res.companies.length) APP.companiesCache = res.companies;
     hideLoader();
-    drawDoctorMcuView();
+    drawMcuWorkflowView();
   } catch (err) {
     hideLoader();
     document.getElementById('view-container').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
   }
 }
 
-function drawDoctorMcuView() {
-  const rows = APP.moduleDataCache;
-  const pending = rows.filter(r => ['menunggu dokter', 'open', ''].includes(String(r.status_medis || r.status || '').toLowerCase()));
-  const verified = rows.filter(r => String(r.status_medis || '').toLowerCase() === 'verified medis');
-  const rujukan = rows.filter(r => String(r.status_medis || '').toLowerCase().includes('rujukan'));
+function drawMcuWorkflowView() {
+  const rows = APP.moduleDataCache || [];
+  const isWaitingDoc = (r) => ['menunggu verifikasi dokter', 'menunggu dokter', 'open', ''].includes(String(r.status || '').toLowerCase());
+  const isWaitingFu = (r) => String(r.status || '').toLowerCase() === 'menunggu verifikasi follow up';
+  const isNeedFu = (r) => String(r.status || '').toLowerCase() === 'perlu follow up';
+  const isFitCert = (r) => String(r.status || '').toLowerCase().includes('sertifikat terbit') || String(r.status_medis || '').toLowerCase() === 'fit';
 
-  const trs = rows.map((r, i) => `
-    <tr>
+  const cWaitDoc = rows.filter(isWaitingDoc).length;
+  const cWaitFu = rows.filter(isWaitingFu).length;
+  const cNeedFu = rows.filter(isNeedFu).length;
+  const cFit = rows.filter(isFitCert).length;
+
+  const filtered = rows.filter(r => {
+    if (APP.mcuTab === 'queue' && !(isWaitingDoc(r) || isWaitingFu(r))) return false;
+    if (APP.mcuTab === 'wait_doc' && !isWaitingDoc(r)) return false;
+    if (APP.mcuTab === 'need_fu' && !isNeedFu(r)) return false;
+    if (APP.mcuTab === 'wait_fu' && !isWaitingFu(r)) return false;
+    if (APP.mcuTab === 'fit' && !isFitCert(r)) return false;
+    if (APP.activeFilters.company && String(r.perusahaan || '') !== APP.activeFilters.company) return false;
+    if (APP.activeFilters.q) {
+      const q = APP.activeFilters.q.toLowerCase();
+      return Object.values(r).some(v => String(v || '').toLowerCase().includes(q));
+    }
+    return true;
+  });
+
+  const canVerify = isRole('Dokter', 'Admin');
+  const canUploadFu = isRole('Kontraktor', 'Admin', 'Owner');
+
+  const trs = filtered.map((r, i) => {
+    const fit = isFitCert(r);
+    const needFu = isNeedFu(r);
+    const waitDocOrFu = isWaitingDoc(r) || isWaitingFu(r);
+    const docNum = fit
+      ? `<span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">${esc(r.no_sertifikat || '-')}</span>`
+      : (r.no_rujukan ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle font-monospace">${esc(r.no_rujukan)}</span>` : '<span class="small text-muted">-</span>');
+
+    const actionBtns = [];
+    actionBtns.push(`<button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="openMcuDetailModal('${esc(r.id)}')" title="Detail &amp; Timeline"><i class="bi bi-eye"></i></button>`);
+    if (canVerify && waitDocOrFu) {
+      actionBtns.push(`<button class="btn btn-sm btn-success py-0 px-2" onclick="openDoctorVerifyModal('${esc(r.id)}')" title="Verifikasi Medis Dokter"><i class="bi bi-heart-pulse me-1"></i>${isWaitingFu(r) ? 'Verif Follow Up' : 'Verifikasi'}</button>`);
+    }
+    if (needFu) {
+      actionBtns.push(`<button class="btn btn-sm btn-outline-warning text-dark py-0 px-2" onclick="openMcuReferralPrint('${esc(r.id)}')" title="Unduh Surat Rujukan"><i class="bi bi-file-earmark-medical"></i></button>`);
+      if (canUploadFu) {
+        actionBtns.push(`<button class="btn btn-sm btn-warning text-dark fw-semibold py-0 px-2" onclick="openFollowUpUploadModal('${esc(r.id)}')" title="Upload Bukti Follow Up"><i class="bi bi-upload me-1"></i>Follow Up</button>`);
+      }
+    }
+    if (fit) {
+      actionBtns.push(`<button class="btn btn-sm btn-success py-0 px-2" onclick="openMcuCertificatePrint('${esc(r.id)}')" title="Unduh / Cetak Sertifikat MCU"><i class="bi bi-award me-1"></i>Sertifikat</button>`);
+      if (!isRole('Dokter')) {
+        actionBtns.push(`<button class="btn btn-sm btn-primary py-0 px-2" onclick="startMinePermitFromMcu('${esc(r.no_sertifikat)}')" title="Gunakan Sertifikat untuk Ajukan Mine Permit"><i class="bi bi-person-badge"></i></button>`);
+      }
+    }
+
+    return `<tr>
       <td>${i + 1}</td>
-      <td class="fw-semibold text-primary">${esc(r.no_registrasi)}</td>
-      <td>${esc(r.tanggal_mcu)}</td>
-      <td><div class="fw-semibold">${esc(r.title)}</div><div class="small text-muted">${esc(r.perusahaan)} &middot; ${esc(r.jumlah_manpower || '1')} orang</div></td>
-      <td>${statusBadge(r.hasil || 'Menunggu Pemeriksaan')}</td>
-      <td>${statusBadge(r.status_medis || 'Menunggu Dokter')}</td>
-      <td class="small">${esc(r.dokter_pemeriksa || '-')}<div class="text-muted">${esc(r.verified_at || '')}</div></td>
-      <td>${statusBadge(r.status)}</td>
-      <td class="text-nowrap">
-        <button class="btn btn-success btn-sm rounded-pill px-3" onclick="openDoctorVerifyModal('${esc(r.id)}')">
-          <i class="bi bi-heart-pulse me-1"></i>Verifikasi
-        </button>
+      <td>
+        <div class="fw-semibold text-primary small">${esc(r.no_registrasi)}</div>
+        <div class="text-muted" style="font-size:11.5px;">${esc(r.tanggal_mcu)}</div>
       </td>
-    </tr>`).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">Belum ada data MCU.</td></tr>';
+      <td>
+        <div class="fw-semibold">${esc(r.nama_karyawan || r.title)}</div>
+        <div class="small text-muted">${esc(r.noid || '-')} &middot; ${esc(r.jabatan || r.title || '-')}</div>
+        <div class="small text-muted">${esc(r.perusahaan)}</div>
+      </td>
+      <td>${docNum}</td>
+      <td>
+        <div>${statusBadge(r.hasil || 'Menunggu Pemeriksaan')}</div>
+        ${r.tanggal_expired ? `<div class="small text-muted mt-1">Exp: ${esc(r.tanggal_expired)}</div>` : ''}
+      </td>
+      <td>
+        ${statusBadge(r.status)}
+        ${Number(r.followup_count || 0) > 0 ? `<div class="small text-muted mt-1">Follow up ke-${esc(r.followup_count)}</div>` : ''}
+      </td>
+      <td class="text-nowrap">${actionBtns.join(' ')}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" class="text-center text-muted py-4">Tidak ada data MCU pada kategori ini.</td></tr>';
+
+  const tabBtn = (key, lbl, cnt) => `<li class="nav-item"><button type="button" class="nav-link rounded-pill py-1 px-3 small fw-semibold ${APP.mcuTab === key ? 'active' : 'bg-white border text-dark'}" onclick="APP.mcuTab='${key}';drawMcuWorkflowView()">${lbl} <span class="badge rounded-pill ${APP.mcuTab === key ? 'bg-white text-primary' : 'bg-light text-dark'} ms-1">${cnt}</span></button></li>`;
 
   document.getElementById('view-container').innerHTML = `
     <div class="row g-3 mb-3">
-      <div class="col-md-4"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Antrean Menunggu Dokter</div><div class="fs-2 fw-bold text-warning">${pending.length}</div></div></div></div>
-      <div class="col-md-4"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Sudah Verified Medis</div><div class="fs-2 fw-bold text-success">${verified.length}</div></div></div></div>
-      <div class="col-md-4"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Perlu Rujukan / Unfit</div><div class="fs-2 fw-bold text-danger">${rujukan.length}</div></div></div></div>
+      <div class="col-6 col-xl-3"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Menunggu Verifikasi Dokter</div><div class="fs-2 fw-bold text-warning">${cWaitDoc}</div></div></div></div>
+      <div class="col-6 col-xl-3"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Perlu Follow Up (Kontraktor)</div><div class="fs-2 fw-bold text-danger">${cNeedFu}</div></div></div></div>
+      <div class="col-6 col-xl-3"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Antrean Verif Ulang Follow Up</div><div class="fs-2 fw-bold text-primary">${cWaitFu}</div></div></div></div>
+      <div class="col-6 col-xl-3"><div class="card mb-0"><div class="card-body"><div class="small text-muted">Sertifikat Terbit (FIT)</div><div class="fs-2 fw-bold text-success">${cFit}</div></div></div></div>
     </div>
+
+    <ul class="nav nav-pills gap-2 mb-3">
+      ${APP.mcuDoctorMode ? tabBtn('queue', 'Antrean Dokter', cWaitDoc + cWaitFu) : ''}
+      ${tabBtn('all', 'Semua MCU', rows.length)}
+      ${tabBtn('wait_doc', 'Menunggu Dokter', cWaitDoc)}
+      ${tabBtn('need_fu', 'Perlu Follow Up', cNeedFu)}
+      ${tabBtn('wait_fu', 'Verifikasi Follow Up', cWaitFu)}
+      ${tabBtn('fit', 'Sertifikat FIT', cFit)}
+    </ul>
+
     <div class="card"><div class="card-body">
-      <h5 class="card-title">Daftar Pengajuan MCU untuk Verifikasi Dokter</h5>
+      <div class="row g-2 align-items-center mb-3">
+        <div class="col-md-5"><div class="input-group input-group-sm"><span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+          <input class="form-control" placeholder="Cari nama, NIK, Noid, No. Sertifikat / Rujukan..." value="${esc(APP.activeFilters.q)}" oninput="APP.activeFilters.q=this.value;drawMcuWorkflowView()"></div></div>
+        ${!isRole('Kontraktor') ? `<div class="col-md-4"><select class="form-select form-select-sm" onchange="APP.activeFilters.company=this.value;drawMcuWorkflowView()">
+          <option value="">Semua perusahaan</option>
+          ${getCompanyOptions().map(c => `<option value="${esc(c)}" ${APP.activeFilters.company === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select></div>` : ''}
+        <div class="col-auto ms-auto small text-muted">Menampilkan <strong>${filtered.length}</strong> data</div>
+      </div>
+
       <div class="table-responsive"><table class="table table-hover table-dbest mb-0">
-        <thead><tr><th>No</th><th>No Registrasi</th><th>Tgl MCU</th><th>Pengajuan &amp; Perusahaan</th><th>Hasil Medis</th><th>Status Dokter</th><th>Dokter Pemeriksa</th><th>Status Final</th><th>Aksi</th></tr></thead>
+        <thead><tr><th>No</th><th>Registrasi &amp; Tgl</th><th>Pekerja &amp; Perusahaan</th><th>No. Sertifikat / Rujukan</th><th>Hasil Medis</th><th>Status Alur</th><th>Aksi</th></tr></thead>
         <tbody>${trs}</tbody>
       </table></div>
     </div></div>`;
+}
+
+function openMcuCreateModal() {
+  APP.editingRoute = APP.currentRoute;
+  APP.editingSheet = 'MCU';
+  APP.editingId = null;
+  document.getElementById('formModalTitle').textContent = 'Ajukan Hasil Medical Check Up (MCU)';
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('formModalBody').innerHTML = `
+    <div class="alert alert-info py-2 small mb-3">
+      <i class="bi bi-info-circle me-1"></i>Nomor Registrasi MCU, Nomor Surat Rujukan Follow Up, dan Nomor Sertifikat FIT akan <strong>diatur otomatis oleh sistem</strong>. Setelah dikirim, pengajuan langsung masuk ke antrean <strong>Dokter Perusahaan</strong>.
+    </div>
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Karyawan / Peserta MCU *</label><input name="nama_karyawan" class="form-control form-control-sm" required placeholder="Nama lengkap pekerja"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">NIK (KTP) *</label><input name="nik" class="form-control form-control-sm" required placeholder="16 digit NIK"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Noid / ID Karyawan</label><input name="noid" class="form-control form-control-sm" placeholder="Contoh: MTS-0501"></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Perusahaan *</label>
+        <select name="perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Jabatan</label><input name="jabatan" class="form-control form-control-sm" placeholder="Operator / Driver / dll"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" class="form-control form-control-sm" placeholder="Produksi / HSE / dll"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Tanggal Pemeriksaan MCU *</label><input type="date" name="tanggal_mcu" class="form-control form-control-sm" value="${today}" required></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Jenis MCU *</label>
+        <select name="title" class="form-select form-select-sm" required>
+          <option>MCU Pra-Kerja (Karyawan Baru)</option><option>MCU Berkala Tahunan</option><option>MCU Khusus / Re-Entry</option>
+        </select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Klinik / RS Pemeriksa *</label><input name="klinik_pemeriksa" class="form-control form-control-sm" required placeholder="Nama klinik / RS"></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Upload Berkas Hasil Lab / MCU (PDF/Gambar ke Google Drive) *</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="file_url" id="inp-mcu-file" required placeholder="Pilih file hasil MCU atau tempel URL Google Drive...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-mcu-file')">
+        </div></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Catatan Tambahan</label><textarea name="catatan" class="form-control form-control-sm" rows="2"></textarea></div>
+      <input type="hidden" name="jumlah_manpower" value="1">
+    </div>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+}
+
+function renderMcuTimelineHtml(riwayatJson) {
+  let list = [];
+  try { list = JSON.parse(riwayatJson || '[]'); } catch (e) { list = []; }
+  if (!list.length) return '<div class="small text-muted">Belum ada riwayat proses.</div>';
+  return `<div class="mcu-timeline mt-2">${list.map(it => `
+    <div class="mcu-timeline-item">
+      <div class="fw-bold text-primary">${esc(it.aksi)} ${it.nomor ? `<span class="badge bg-light text-dark border font-monospace ms-1">${esc(it.nomor)}</span>` : ''}</div>
+      <div class="text-muted" style="font-size:11.5px;">${esc(it.waktu)} &middot; ${esc(it.aktor)} (${esc(it.role)})</div>
+      <div>${esc(it.catatan || '')}</div>
+    </div>`).join('')}</div>`;
 }
 
 function openDoctorVerifyModal(id) {
   const rec = APP.moduleDataCache.find(r => r.id === id);
   if (!rec) return;
   APP.verifyingMcuId = id;
-  const fileBtn = (rec.file_url && String(rec.file_url).startsWith('http'))
-    ? `<a href="${esc(rec.file_url)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill"><i class="bi bi-file-earmark-medical me-1"></i>Buka Lampiran Hasil Lab / MCU</a>`
-    : '<span class="small text-muted">Tidak ada lampiran berkas.</span>';
+  const isReverify = String(rec.status || '').toLowerCase().includes('follow up');
+
+  // Hitung default expired +1 tahun
+  let defaultExp = rec.tanggal_expired || '';
+  if (!defaultExp) {
+    const d = rec.tanggal_mcu ? new Date(rec.tanggal_mcu) : new Date();
+    d.setFullYear(d.getFullYear() + 1);
+    defaultExp = d.toISOString().slice(0, 10);
+  }
+
+  const mcuFileBtn = (rec.file_url && String(rec.file_url).startsWith('http'))
+    ? `<a href="${esc(rec.file_url)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill"><i class="bi bi-file-earmark-medical me-1"></i>Buka Hasil MCU Awal</a>`
+    : '<span class="small text-muted">Belum ada file MCU awal.</span>';
+
+  const fuBox = rec.followup_file_url ? `
+    <div class="p-3 bg-primary-subtle border border-primary-subtle rounded-3 mb-3 small">
+      <div class="fw-bold text-primary mb-1"><i class="bi bi-check2-square me-1"></i>Bukti Follow Up ke-${esc(rec.followup_count || '1')} dari Kontraktor</div>
+      <div class="mb-2"><strong>Catatan Kontraktor:</strong> ${esc(rec.followup_catatan_kontraktor || '-')}</div>
+      <a href="${esc(rec.followup_file_url)}" target="_blank" class="btn btn-sm btn-primary rounded-pill"><i class="bi bi-paperclip me-1"></i>Buka Lampiran Bukti Follow Up</a>
+    </div>` : '';
 
   document.getElementById('doctorVerifyBody').innerHTML = `
     <div class="p-3 bg-light rounded-3 mb-3 small">
-      <div class="fw-bold text-primary">${esc(rec.no_registrasi)} &mdash; ${esc(rec.title)}</div>
-      <div class="text-muted">${esc(rec.perusahaan)} &middot; Tanggal MCU: ${esc(rec.tanggal_mcu)} &middot; Jumlah: ${esc(rec.jumlah_manpower || '1')} orang</div>
-      <div class="mt-2">${fileBtn}</div>
+      <div class="d-flex justify-content-between flex-wrap gap-2">
+        <div>
+          <div class="fw-bold text-primary fs-6">${esc(rec.nama_karyawan || rec.title)} <span class="badge bg-secondary-subtle text-dark ms-1">${esc(rec.noid || rec.nik || '-')}</span></div>
+          <div class="text-muted">${esc(rec.perusahaan)} &middot; ${esc(rec.jabatan || '-')} (${esc(rec.departemen || '-')})</div>
+          <div class="text-muted">No. Reg: <strong>${esc(rec.no_registrasi)}</strong> &middot; Tgl MCU: ${esc(rec.tanggal_mcu)} &middot; Klinik: ${esc(rec.klinik_pemeriksa || '-')}</div>
+        </div>
+        <div>${statusBadge(rec.status)}</div>
+      </div>
+      <div class="mt-2">${mcuFileBtn}</div>
     </div>
-    <div class="row g-3">
+
+    ${fuBox}
+
+    <div class="mb-3">
+      <label class="form-label small fw-bold text-primary">Keputusan Verifikasi Dokter ${isReverify ? '(Verifikasi Ulang Follow Up)' : '(Pemeriksaan Awal)'} *</label>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="decision-card dec-fit">
+            <div class="d-flex align-items-start gap-2">
+              <input type="radio" name="keputusan" value="FIT" checked onchange="toggleDoctorDecisionUI('FIT')">
+              <div>
+                <div class="fw-bold text-success"><i class="bi bi-award me-1"></i>${isReverify ? 'Diterima — Terbitkan Sertifikat FIT' : 'FIT — Terbitkan Sertifikat MCU'}</div>
+                <div class="small text-muted">Nomor Sertifikat (<code>CERT-MCU/...</code>) dibuat otomatis &amp; langsung bisa diunduh kontraktor.</div>
+              </div>
+            </div>
+          </label>
+        </div>
+        <div class="col-md-6">
+          <label class="decision-card dec-fu">
+            <div class="d-flex align-items-start gap-2">
+              <input type="radio" name="keputusan" value="FOLLOW_UP" onchange="toggleDoctorDecisionUI('FOLLOW_UP')">
+              <div>
+                <div class="fw-bold text-orange"><i class="bi bi-arrow-return-left me-1"></i>${isReverify ? 'Tolak Follow Up — Keluarkan Rujukan Baru' : 'FOLLOW UP — Keluarkan Surat Rujukan'}</div>
+                <div class="small text-muted">Kembali ke Kontraktor dengan Nomor Surat Rujukan (<code>RUJ-MCU/...</code>) baru &amp; catatan follow up.</div>
+              </div>
+            </div>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div id="doc-fit-fields" class="row g-3 mb-3">
       <div class="col-md-6">
-        <label class="form-label small fw-semibold">Hasil Pemeriksaan Medis *</label>
-        <select name="hasil" class="form-select" required>
-          ${['Fit to Work', 'Fit with Note', 'Unfit Temporary', 'Unfit Permanent'].map(o => `<option value="${o}" ${rec.hasil === o ? 'selected' : ''}>${o}</option>`).join('')}
+        <label class="form-label small fw-semibold">Kategori Kelayakan FIT *</label>
+        <select name="hasil" class="form-select form-select-sm">
+          <option value="Fit to Work">Fit to Work (Layak Kerja Penuh)</option>
+          <option value="Fit with Note">Fit with Note (Layak dengan Catatan)</option>
         </select>
       </div>
       <div class="col-md-6">
-        <label class="form-label small fw-semibold">Keputusan Verifikasi Dokter *</label>
-        <select name="status_medis" class="form-select" required>
-          <option value="Verified Medis" ${rec.status_medis === 'Verified Medis' ? 'selected' : ''}>Verified Medis (Teruskan ke Approval Owner)</option>
-          <option value="Perlu Rujukan / Unfit" ${rec.status_medis === 'Perlu Rujukan / Unfit' ? 'selected' : ''}>Perlu Rujukan / Unfit (Tahan Pengajuan)</option>
-        </select>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Masa Berlaku / Expired MCU *</label>
-        <input type="date" name="tanggal_expired" class="form-control" value="${esc(rec.tanggal_expired || '')}" required>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Dokter Pemeriksa</label>
-        <input class="form-control bg-light" value="${esc(APP.user ? APP.user.nama : '')}" readonly>
+        <label class="form-label small fw-semibold">Masa Berlaku Sertifikat (Expired) *</label>
+        <input type="date" name="tanggal_expired" class="form-control form-control-sm" value="${esc(defaultExp)}">
       </div>
       <div class="col-12">
-        <label class="form-label small fw-semibold">Catatan &amp; Rekomendasi Medis Dokter</label>
-        <textarea name="catatan_dokter" class="form-control" rows="3" placeholder="Contoh: Tekanan darah & EKG normal, atau catatan pembatasan kerja tertentu...">${esc(rec.catatan_dokter || '')}</textarea>
+        <label class="form-label small fw-semibold">Catatan Medis pada Sertifikat</label>
+        <textarea name="catatan_dokter" class="form-control form-control-sm" rows="2" placeholder="Contoh: Hasil pemeriksaan dalam batas normal. Layak bekerja di area pertambangan.">${esc(rec.catatan_dokter || '')}</textarea>
       </div>
+    </div>
+
+    <div id="doc-fu-fields" class="row g-3 mb-3 d-none-strict">
+      <div class="col-12">
+        <label class="form-label small fw-semibold text-danger">Catatan Instruksi Follow Up / Surat Rujukan *</label>
+        <textarea name="catatan_follow_up" id="inp-doc-fu-note" class="form-control form-control-sm" rows="3" placeholder="Tuliskan detail pemeriksaan lanjutan / spesialis yang wajib dilakukan pekerja..."></textarea>
+      </div>
+    </div>
+
+    <div class="border-top pt-2">
+      <div class="small fw-bold text-muted">Riwayat Alur MCU</div>
+      ${renderMcuTimelineHtml(rec.riwayat_json)}
     </div>`;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('doctorVerifyModal')).show();
+}
+
+function toggleDoctorDecisionUI(mode) {
+  const fitEl = document.getElementById('doc-fit-fields');
+  const fuEl = document.getElementById('doc-fu-fields');
+  const fuNote = document.getElementById('inp-doc-fu-note');
+  if (mode === 'FIT') {
+    fitEl.classList.remove('d-none-strict');
+    fuEl.classList.add('d-none-strict');
+    if (fuNote) fuNote.required = false;
+  } else {
+    fitEl.classList.add('d-none-strict');
+    fuEl.classList.remove('d-none-strict');
+    if (fuNote) fuNote.required = true;
+  }
 }
 
 async function handleSubmitDoctorVerify(e) {
   e.preventDefault();
   const payload = Object.fromEntries(new FormData(e.target).entries());
-  showLoader('Menyimpan hasil verifikasi medis dokter...');
+  showLoader(payload.keputusan === 'FIT' ? 'Menerbitkan Sertifikat MCU FIT...' : 'Menerbitkan Surat Rujukan Follow Up...');
   try {
-    await gasCall('apiDoctorVerifyMcu', APP.token, APP.verifyingMcuId, payload);
+    const res = await gasCall('apiDoctorVerifyMcu', APP.token, APP.verifyingMcuId, payload);
     hideLoader();
     bootstrap.Modal.getInstance(document.getElementById('doctorVerifyModal')).hide();
-    Swal.fire({ icon: 'success', title: 'Verifikasi Medis Tersimpan!', text: 'Status pengajuan MCU telah diperbarui.', timer: 1600, showConfirmButton: false });
+    const msg = res.type === 'CERTIFICATE'
+      ? `Sertifikat MCU FIT berhasil terbit dengan nomor: ${res.generatedNumber}`
+      : `Surat Rujukan Follow Up terbit dengan nomor: ${res.generatedNumber} dan dikembalikan ke Kontraktor.`;
+    Swal.fire({ icon: 'success', title: 'Keputusan Dokter Tersimpan!', text: msg });
     navigate(APP.currentRoute);
   } catch (err) {
     hideLoader();
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
   }
+}
+
+function openFollowUpUploadModal(id) {
+  const rec = APP.moduleDataCache.find(r => r.id === id);
+  if (!rec) return;
+  APP.followUpMcuId = id;
+  document.getElementById('followUpBody').innerHTML = `
+    <div class="p-3 bg-warning-subtle border border-warning rounded-3 mb-3 small">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="fw-bold text-dark"><i class="bi bi-file-earmark-medical me-1"></i>Surat Rujukan: <span class="font-monospace">${esc(rec.no_rujukan || '-')}</span></div>
+          <div class="mt-1"><strong>Pekerja:</strong> ${esc(rec.nama_karyawan || rec.title)} (${esc(rec.perusahaan)})</div>
+          <div class="mt-1"><strong>Catatan Follow Up Dokter (${esc(rec.dokter_pemeriksa || 'Dokter')}):</strong><br>${esc(rec.catatan_follow_up || rec.catatan_dokter || '-')}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-dark rounded-pill text-nowrap" onclick="bootstrap.Modal.getInstance(document.getElementById('followUpModal')).hide();openMcuReferralPrint('${esc(rec.id)}')"><i class="bi bi-printer me-1"></i>Unduh Rujukan</button>
+      </div>
+    </div>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label small fw-semibold">Upload Bukti Hasil Follow Up (Surat Dokter Spesialis / Hasil Lab Ulang) *</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="followup_file_url" id="inp-fu-file" required placeholder="Pilih file bukti follow up (PDF/Foto) atau tempel URL...">
+          <input type="file" class="form-control" accept=".pdf,image/*" onchange="handleDriveFileUpload(this, 'inp-fu-file')">
+        </div>
+      </div>
+      <div class="col-12">
+        <label class="form-label small fw-semibold">Keterangan Follow Up dari Kontraktor</label>
+        <textarea name="followup_catatan_kontraktor" class="form-control form-control-sm" rows="2" placeholder="Contoh: Pekerja sudah konsul dr. Sp.PD & hasil kontrol TD normal 120/80."></textarea>
+      </div>
+    </div>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('followUpModal')).show();
+}
+
+async function handleSubmitFollowUp(e) {
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target).entries());
+  showLoader('Mengirim bukti Follow Up ke Dokter Perusahaan...');
+  try {
+    await gasCall('apiSubmitMcuFollowUp', APP.token, APP.followUpMcuId, payload);
+    hideLoader();
+    bootstrap.Modal.getInstance(document.getElementById('followUpModal')).hide();
+    Swal.fire({ icon: 'success', title: 'Bukti Follow Up Terkirim!', text: 'Pengajuan kembali masuk ke antrean Dokter Perusahaan untuk verifikasi ulang.' });
+    navigate(APP.currentRoute);
+  } catch (err) {
+    hideLoader();
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
+}
+
+function openMcuDetailModal(id) {
+  const rec = APP.moduleDataCache.find(r => r.id === id);
+  if (!rec) return;
+  const fit = String(rec.status || '').toLowerCase().includes('sertifikat terbit') || String(rec.status_medis || '').toLowerCase() === 'fit';
+  const needFu = String(rec.status || '').toLowerCase() === 'perlu follow up';
+
+  document.getElementById('detailModalTitle').textContent = 'Detail MCU — ' + (rec.no_registrasi || rec.id);
+  document.getElementById('detailModalBody').innerHTML = `
+    <table class="table table-sm table-bordered small mb-3">
+      <tr><th style="width:35%">No. Registrasi MCU</th><td class="fw-bold text-primary font-monospace">${esc(rec.no_registrasi)}</td></tr>
+      <tr><th>Status Alur</th><td>${statusBadge(rec.status)}</td></tr>
+      <tr><th>Nama Karyawan</th><td class="fw-semibold">${esc(rec.nama_karyawan || rec.title)}</td></tr>
+      <tr><th>NIK / Noid</th><td>${esc(rec.nik || '-')} / ${esc(rec.noid || '-')}</td></tr>
+      <tr><th>Perusahaan</th><td>${esc(rec.perusahaan)}</td></tr>
+      <tr><th>Jabatan / Departemen</th><td>${esc(rec.jabatan || '-')} / ${esc(rec.departemen || '-')}</td></tr>
+      <tr><th>Tanggal MCU / Klinik</th><td>${esc(rec.tanggal_mcu)} &middot; ${esc(rec.klinik_pemeriksa || '-')}</td></tr>
+      <tr><th>Hasil Medis</th><td>${statusBadge(rec.hasil || '-')}</td></tr>
+      <tr><th>No. Sertifikat FIT</th><td class="fw-bold text-success font-monospace">${esc(rec.no_sertifikat || '-')}</td></tr>
+      <tr><th>Masa Berlaku (Expired)</th><td class="fw-bold text-danger">${esc(rec.tanggal_expired || '-')}</td></tr>
+      <tr><th>No. Surat Rujukan Terakhir</th><td class="fw-bold text-orange font-monospace">${esc(rec.no_rujukan || '-')}</td></tr>
+      <tr><th>Dokter Pemeriksa</th><td>${esc(rec.dokter_pemeriksa || '-')} ${rec.verified_at ? '(' + esc(rec.verified_at) + ')' : ''}</td></tr>
+      <tr><th>Catatan Dokter / Follow Up</th><td>${esc(rec.catatan_follow_up || rec.catatan_dokter || '-')}</td></tr>
+      <tr><th>Lampiran MCU Awal</th><td>${rec.file_url ? `<a href="${esc(rec.file_url)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2">Buka File MCU</a>` : '-'}</td></tr>
+      <tr><th>Lampiran Bukti Follow Up</th><td>${rec.followup_file_url ? `<a href="${esc(rec.followup_file_url)}" target="_blank" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2">Buka Bukti Follow Up</a>` : '-'}</td></tr>
+    </table>
+    <div class="fw-bold small text-primary">Timeline Riwayat Proses MCU</div>
+    ${renderMcuTimelineHtml(rec.riwayat_json)}`;
+
+  const btns = [];
+  if (fit) {
+    btns.push(`<button class="btn btn-success btn-sm rounded-pill px-3" onclick="openMcuCertificatePrint('${esc(rec.id)}')"><i class="bi bi-award me-1"></i>Unduh / Cetak Sertifikat MCU</button>`);
+    if (!isRole('Dokter')) {
+      btns.push(`<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startMinePermitFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-badge me-1"></i>Ajukan Mine Permit</button>`);
+    }
+  }
+  if (needFu) {
+    btns.push(`<button class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3" onclick="openMcuReferralPrint('${esc(rec.id)}')"><i class="bi bi-file-earmark-medical me-1"></i>Unduh Surat Rujukan</button>`);
+    if (isRole('Kontraktor', 'Admin', 'Owner')) {
+      btns.push(`<button class="btn btn-warning text-dark fw-semibold btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();openFollowUpUploadModal('${esc(rec.id)}')"><i class="bi bi-upload me-1"></i>Upload Bukti Follow Up</button>`);
+    }
+  }
+  if (isRole('Dokter', 'Admin') && !fit) {
+    btns.push(`<button class="btn btn-success btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();openDoctorVerifyModal('${esc(rec.id)}')"><i class="bi bi-heart-pulse me-1"></i>Verifikasi Dokter</button>`);
+  }
+  document.getElementById('detailModalFooter').innerHTML = `<div class="d-flex flex-wrap gap-2">${btns.join('')}</div><button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+}
+
+function openMcuCertificatePrint(id) {
+  const rec = APP.moduleDataCache.find(r => r.id === id);
+  if (!rec) return;
+  const s = APP.settings;
+  const logoHtml = (s.logo_url && s.logo_url.trim())
+    ? `<img src="${esc(s.logo_url.trim())}" style="height:44px;max-width:140px;object-fit:contain;">`
+    : DEFAULT_SVG_LOGO;
+
+  document.getElementById('detailModalTitle').textContent = 'Sertifikat MCU — ' + (rec.no_sertifikat || '');
+  document.getElementById('detailModalBody').innerHTML = `
+    <div id="print-card-area" class="py-1">
+      <div class="doc-paper">
+        <div class="doc-header">
+          <div class="d-flex align-items-center gap-3">
+            ${logoHtml}
+            <div>
+              <div class="fw-bold fs-5 text-primary lh-1">${esc(s.app_name || 'OHSE Portal')}</div>
+              <div class="small text-muted fw-semibold">${esc(s.company_name || 'Occupational Health & Safety Division')}</div>
+            </div>
+          </div>
+          <div class="text-end">
+            <span class="badge bg-success px-3 py-2 rounded-pill fs-6">${esc(rec.hasil || 'FIT TO WORK')}</span>
+          </div>
+        </div>
+
+        <div class="text-center mb-4">
+          <div class="doc-title text-primary">SERTIFIKAT KELAYAKAN MEDIS (MCU)</div>
+          <div class="doc-number-pill bg-success-subtle text-success border border-success-subtle mt-1">No. Sertifikat: ${esc(rec.no_sertifikat)}</div>
+          <div class="small text-muted mt-1">No. Registrasi MCU: ${esc(rec.no_registrasi)}</div>
+        </div>
+
+        <p class="small mb-3">Berdasarkan hasil evaluasi dan verifikasi medis oleh Dokter Perusahaan, dengan ini menerangkan bahwa pekerja berikut dinyatakan <strong>LAYAK BEKERJA (${esc(rec.hasil || 'Fit to Work')})</strong>:</p>
+
+        <table class="table table-sm table-bordered small mb-3">
+          <tr><th style="width:34%;background:#f8fafc;">Nama Lengkap</th><td class="fw-bold">${esc(rec.nama_karyawan || rec.title)}</td></tr>
+          <tr><th style="background:#f8fafc;">NIK / Noid</th><td>${esc(rec.nik || '-')} / <strong>${esc(rec.noid || '-')}</strong></td></tr>
+          <tr><th style="background:#f8fafc;">Perusahaan</th><td class="fw-semibold">${esc(rec.perusahaan)}</td></tr>
+          <tr><th style="background:#f8fafc;">Jabatan / Departemen</th><td>${esc(rec.jabatan || '-')} / ${esc(rec.departemen || '-')}</td></tr>
+          <tr><th style="background:#f8fafc;">Klinik Pemeriksa &amp; Tgl MCU</th><td>${esc(rec.klinik_pemeriksa || '-')} (${esc(rec.tanggal_mcu)})</td></tr>
+          <tr><th style="background:#f8fafc;">Masa Berlaku Sertifikat s/d</th><td class="fw-bold text-danger">${esc(rec.tanggal_expired || '-')}</td></tr>
+          <tr><th style="background:#f8fafc;">Catatan Medis Dokter</th><td>${esc(rec.catatan_dokter || 'Memenuhi syarat kesehatan kerja.')}</td></tr>
+        </table>
+
+        <div class="row mt-4 pt-2 align-items-end">
+          <div class="col-7 small text-muted">
+            <div class="p-2 bg-light rounded border">
+              <strong>Syarat Mine Permit:</strong> Gunakan Nomor Sertifikat <code class="fw-bold text-success">${esc(rec.no_sertifikat)}</code> saat mengajukan permohonan Mine Permit di ${esc(s.app_name || 'OHSE Portal')}.
+            </div>
+          </div>
+          <div class="col-5 text-center small">
+            <div class="text-muted">Diverifikasi secara digital pada ${esc(rec.verified_at || '-')}</div>
+            <div class="my-2 text-success fw-bold"><i class="bi bi-patch-check-fill fs-4"></i> VERIFIED</div>
+            <div class="fw-bold text-primary border-top pt-1">${esc(rec.dokter_pemeriksa || 'Dokter Perusahaan')}</div>
+            <div class="text-muted" style="font-size:11px;">Dokter Perusahaan (HIPERKES)</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('detailModalFooter').innerHTML = `
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-success btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Cetak / Unduh PDF Sertifikat</button>
+      ${!isRole('Dokter') ? `<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();startMinePermitFromMcu('${esc(rec.no_sertifikat)}')"><i class="bi bi-person-badge me-1"></i>Lanjut Ajukan Mine Permit</button>` : ''}
+    </div>
+    <button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+}
+
+function openMcuReferralPrint(id) {
+  const rec = APP.moduleDataCache.find(r => r.id === id);
+  if (!rec) return;
+  const s = APP.settings;
+  const logoHtml = (s.logo_url && s.logo_url.trim())
+    ? `<img src="${esc(s.logo_url.trim())}" style="height:44px;max-width:140px;object-fit:contain;">`
+    : DEFAULT_SVG_LOGO;
+
+  document.getElementById('detailModalTitle').textContent = 'Surat Rujukan Follow Up — ' + (rec.no_rujukan || '');
+  document.getElementById('detailModalBody').innerHTML = `
+    <div id="print-card-area" class="py-1">
+      <div class="doc-paper doc-referral">
+        <div class="doc-header">
+          <div class="d-flex align-items-center gap-3">
+            ${logoHtml}
+            <div>
+              <div class="fw-bold fs-5 text-dark lh-1">${esc(s.app_name || 'OHSE Portal')}</div>
+              <div class="small text-muted fw-semibold">${esc(s.company_name || 'Klinik & Kesehatan Kerja')}</div>
+            </div>
+          </div>
+          <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">PERLU FOLLOW UP</span>
+        </div>
+
+        <div class="text-center mb-4">
+          <div class="doc-title text-dark">SURAT RUJUKAN FOLLOW UP MCU</div>
+          <div class="doc-number-pill bg-warning-subtle text-dark border border-warning mt-1">No. Rujukan: ${esc(rec.no_rujukan || '-')}</div>
+          <div class="small text-muted mt-1">No. Registrasi MCU: ${esc(rec.no_registrasi)}</div>
+        </div>
+
+        <table class="table table-sm table-bordered small mb-3">
+          <tr><th style="width:34%;background:#fffbeb;">Nama Pekerja</th><td class="fw-bold">${esc(rec.nama_karyawan || rec.title)}</td></tr>
+          <tr><th style="background:#fffbeb;">NIK / Noid</th><td>${esc(rec.nik || '-')} / ${esc(rec.noid || '-')}</td></tr>
+          <tr><th style="background:#fffbeb;">Perusahaan</th><td>${esc(rec.perusahaan)}</td></tr>
+          <tr><th style="background:#fffbeb;">Jabatan / Departemen</th><td>${esc(rec.jabatan || '-')} / ${esc(rec.departemen || '-')}</td></tr>
+          <tr><th style="background:#fffbeb;">Tanggal MCU Awal</th><td>${esc(rec.tanggal_mcu)} (${esc(rec.klinik_pemeriksa || '-')})</td></tr>
+        </table>
+
+        <div class="p-3 rounded-3 bg-warning-subtle border border-warning mb-4 small">
+          <div class="fw-bold text-dark mb-1">Instruksi / Catatan Follow Up dari Dokter Perusahaan:</div>
+          <div>${esc(rec.catatan_follow_up || rec.catatan_dokter || '-')}</div>
+        </div>
+
+        <div class="row align-items-end">
+          <div class="col-7 small text-muted">
+            <strong>Tindak Lanjut Kontraktor:</strong> Setelah pekerja menyelesaikan pemeriksaan lanjutan sesuai catatan di atas, unggah bukti hasil follow up pada menu <strong>MCU &rarr; Upload Follow Up</strong> untuk diverifikasi ulang oleh Dokter Perusahaan.
+          </div>
+          <div class="col-5 text-center small">
+            <div class="text-muted">Diterbitkan pada ${esc(rec.verified_at || '-')}</div>
+            <div class="my-2 text-warning fw-bold"><i class="bi bi-hospital fs-4"></i></div>
+            <div class="fw-bold text-dark border-top pt-1">${esc(rec.dokter_pemeriksa || 'Dokter Perusahaan')}</div>
+            <div class="text-muted" style="font-size:11px;">Dokter Perusahaan (HIPERKES)</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('detailModalFooter').innerHTML = `
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-warning text-dark fw-semibold btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Cetak / Unduh PDF Surat Rujukan</button>
+      ${isRole('Kontraktor', 'Admin', 'Owner') ? `<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();openFollowUpUploadModal('${esc(rec.id)}')"><i class="bi bi-upload me-1"></i>Upload Bukti Follow Up</button>` : ''}
+    </div>
+    <button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+}
+
+async function startMinePermitFromMcu(certNo) {
+  await navigate('permit');
+  openMinePermitFormModal(null, certNo);
+}
+
+async function openMinePermitFormModal(editId = null, preselectedCert = '') {
+  showLoader('Memeriksa Sertifikat MCU berstatus FIT...');
+  try {
+    const res = await gasCall('apiGetFitMcuCertificates', APP.token);
+    APP.fitMcuCertsCache = res.certificates || [];
+    hideLoader();
+  } catch (err) {
+    hideLoader();
+    Swal.fire({ icon: 'error', title: 'Gagal Memuat Sertifikat MCU', text: err.message });
+    return;
+  }
+
+  const certs = APP.fitMcuCertsCache.filter(c => c.expired_zone !== 'expired');
+  const existing = editId ? APP.moduleDataCache.find(r => r.id === editId) : null;
+  const selCert = existing ? (existing.no_sertifikat_mcu || '') : preselectedCert;
+
+  if (!certs.length && !existing) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Belum Ada Sertifikat MCU FIT',
+      html: 'Pengajuan <strong>Mine Permit</strong> mewajibkan <strong>Sertifikat MCU berstatus FIT</strong> yang telah diterbitkan oleh Dokter Perusahaan.<br><br>Silakan ajukan MCU terlebih dahulu dan tunggu verifikasi Dokter.',
+      confirmButtonText: 'Buka Menu MCU'
+    }).then(r => { if (r.isConfirmed) navigate('mcu'); });
+    return;
+  }
+
+  APP.editingRoute = 'permit';
+  APP.editingSheet = 'MinePermit';
+  APP.editingId = editId;
+  document.getElementById('formModalTitle').textContent = (existing ? 'Edit ' : 'Ajukan ') + 'Mine Permit (Wajib Sertifikat MCU FIT)';
+
+  const today = new Date().toISOString().slice(0, 10);
+  const certOpts = certs.map(c => `<option value="${esc(c.no_sertifikat)}" ${selCert === c.no_sertifikat ? 'selected' : ''}>${esc(c.no_sertifikat)} — ${esc(c.nama_karyawan)} (${esc(c.perusahaan)}) [Exp: ${esc(c.tanggal_expired)}]</option>`).join('');
+
+  document.getElementById('formModalBody').innerHTML = `
+    <div class="alert alert-success py-2 small mb-3">
+      <i class="bi bi-award me-1"></i><strong>Syarat Wajib Mine Permit:</strong> Pilih <strong>Sertifikat MCU FIT</strong> yang diterbitkan Dokter. Identitas pekerja &amp; masa berlaku Mine Permit akan terisi otomatis mengikuti Sertifikat MCU.
+    </div>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label small fw-bold text-success">Sertifikat MCU (FIT) *</label>
+        <select name="no_sertifikat_mcu" id="mp-cert-select" class="form-select form-select-sm border-success" required onchange="onSelectMcuCertForPermit(this.value)">
+          <option value="">-- Pilih Sertifikat MCU FIT --</option>
+          ${certOpts}
+        </select>
+      </div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">No Register Mine Permit *</label><input name="no_registrasi" class="form-control form-control-sm" value="${esc(existing ? existing.no_registrasi : ('MP/' + new Date().getFullYear() + '/' + String(Math.floor(100 + Math.random() * 900))))}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Tanggal Pengajuan *</label><input type="date" name="tanggal" class="form-control form-control-sm" value="${esc(existing ? existing.tanggal : today)}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input name="nama" id="mp-nama" class="form-control form-control-sm" value="${esc(existing ? existing.nama : '')}" required></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">NIK</label><input name="nik" id="mp-nik" class="form-control form-control-sm" value="${esc(existing ? existing.nik : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Noid *</label><input name="noid" id="mp-noid" class="form-control form-control-sm" value="${esc(existing ? existing.noid : '')}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Perusahaan *</label>
+        <select name="perusahaan" id="mp-perusahaan" class="form-select form-select-sm" required>${getCompanyOptions().map(c => `<option value="${esc(c)}" ${(existing && existing.perusahaan === c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Jabatan</label><input name="jabatan" id="mp-jabatan" class="form-control form-control-sm" value="${esc(existing ? existing.jabatan : '')}"></div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Departemen</label><input name="departemen" id="mp-dept" class="form-control form-control-sm" value="${esc(existing ? existing.departemen : '')}"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Type Card *</label>
+        <select name="type_card" class="form-select form-select-sm" required>${['Full Access', 'Mining Area', 'Hauling Road', 'Office & Workshop', 'Visitor'].map(o => `<option ${(existing && existing.type_card === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Golongan Darah</label>
+        <select name="gol_darah" class="form-select form-select-sm">${['O', 'A', 'B', 'AB', '-'].map(o => `<option ${(existing && existing.gol_darah === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Masa Berlaku (Ikut MCU) *</label><input type="date" name="expired_date" id="mp-exp" class="form-control form-control-sm bg-light" value="${esc(existing ? existing.expired_date : '')}" required></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">No Telepon</label><input name="phone" class="form-control form-control-sm" value="${esc(existing ? existing.phone : '')}"></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Subcontractor</label><input name="subcontractor" class="form-control form-control-sm" value="${esc(existing ? existing.subcontractor : '-')}"></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Lampiran Pendukung (KTP / SPDK / Permohonan)</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" name="file_url" id="inp-mp-file" value="${esc(existing ? existing.file_url : '')}" placeholder="URL lampiran atau unggah file...">
+          <input type="file" class="form-control" onchange="handleDriveFileUpload(this, 'inp-mp-file')">
+        </div></div>
+      <div class="col-12"><label class="form-label small fw-semibold">Catatan</label><textarea name="catatan" class="form-control form-control-sm" rows="2">${esc(existing ? existing.catatan : '')}</textarea></div>
+      ${!isRole('Kontraktor') ? `<div class="col-md-6"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm">${['Open', 'Approve', 'Reject'].map(o => `<option ${(existing && existing.status === o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
+    </div>`;
+
+  if (selCert && !existing) onSelectMcuCertForPermit(selCert);
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+}
+
+function onSelectMcuCertForPermit(certNo) {
+  const c = (APP.fitMcuCertsCache || []).find(x => x.no_sertifikat === certNo);
+  if (!c) return;
+  const setV = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  setV('mp-nama', c.nama_karyawan);
+  setV('mp-nik', c.nik);
+  setV('mp-noid', c.noid);
+  setV('mp-jabatan', c.jabatan);
+  setV('mp-dept', c.departemen);
+  setV('mp-perusahaan', c.perusahaan);
+  setV('mp-exp', c.tanggal_expired);
 }
 
 /* ============================================================================
@@ -1830,6 +2376,9 @@ function setModuleFilter(key, val) {
  * 10. FORM MODAL, DRIVE UPLOAD, DETAIL + OWNER APPROVAL & PRINT CARD
  * ============================================================================ */
 function openFormModal(route, editId = null) {
+  if (route === 'permit' || route === 'perpanjangan_permit') {
+    return openMinePermitFormModal(editId, '');
+  }
   const cfg = resolveConfig(route);
   if (!cfg || !cfg.fields) return;
   APP.editingRoute = route;
