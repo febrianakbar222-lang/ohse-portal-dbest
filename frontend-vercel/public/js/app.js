@@ -65,12 +65,24 @@ function isRole(...roles) {
 const ADMIN_ONLY_ROUTES = ['app_settings', 'log_aktivitas', 'admin_sistem', 'accounts', 'aturan_audit', 'myprofile', 'faq', 'contact'];
 const DOCTOR_ALLOWED_ROUTES = ['dashboard', 'verifikasi_mcu', 'mcu', 'manpower', 'monitoring'];
 const CONTRACTOR_ALLOWED_ROUTES = [
-  'dashboard', 'mcu', 'manpower', 'induksi', 'permit', 'simper', 'authority',
-  'hazard', 'spip', 'uji', 'penambahan_simper', 'perpanjangan_permit',
-  'perpanjangan_simper', 'monitoring', 'ptw'
+  'dashboard', 'mcu', 'manpower', 'induksi', 'permit', 'simper',
+  'penambahan_simper', 'perpanjangan_permit', 'perpanjangan_simper', 'monitoring'
 ];
+// Modul yang belum final disembunyikan sementara (siap diaktifkan kembali kapan saja)
+const HIDDEN_WIP_ROUTES = new Set([
+  'authority', 'hazard', 'inspeksi', 'spip', 'uji',
+  'audit_lingkungan', 'peserta_audit',
+  'audit_smkp', 'ptpkkp', 'aturan_audit',
+  'bbs_dashboard', 'bbs_observasi', 'bbs_baru', 'bbs_tindakan', 'bbs_katalog',
+  'kuis_live', 'kuis_sesi', 'kuis_doorprize',
+  'ctms_sop', 'ctms_kebijakan', 'ctms_manual', 'ctms_wi', 'ctms_forms', 'ctms_distribusi', 'legal_permit', 'kepatuhan',
+  'unit_comm', 'out_spip',
+  'campaign_content', 'campaign_article',
+  'ptw', 'fieldbreak', 'cuti'
+]);
 
 function canAccessRoute(route) {
+  if (HIDDEN_WIP_ROUTES.has(route)) return false;
   const role = getRole();
   if (role === 'Admin') return true;
   if (ADMIN_ONLY_ROUTES.includes(route)) return false;
@@ -111,6 +123,10 @@ function applyAppBranding(settings) {
 function applyRoleUI() {
   const role = getRole();
   document.querySelectorAll('[data-roles]').forEach(el => {
+    if (el.getAttribute('data-wip') === 'true') {
+      el.classList.add('d-none-strict');
+      return;
+    }
     const allowed = String(el.getAttribute('data-roles') || '').split(',').map(x => x.trim());
     if (allowed.includes(role)) {
       el.classList.remove('d-none-strict');
@@ -1272,9 +1288,10 @@ async function renderDashboard() {
       return;
     }
 
-    // B. TAMPILAN KHUSUS ROLE KONTRAKTOR (Fokus Pengajuan Perusahaan Sendiri)
+    // B. TAMPILAN KHUSUS ROLE KONTRAKTOR (Fokus 4 Modul Inti Final Perusahaan Sendiri)
     if (role === 'Kontraktor') {
-      const urgentRows = d.perluTindakLanjut.slice(0, 6).map(u => `
+      const urgentActive = (d.perluTindakLanjut || []).filter(u => String(u.modul || '').toUpperCase() !== 'SPIP');
+      const urgentRows = urgentActive.slice(0, 6).map(u => `
         <tr><td><span class="badge bg-primary-subtle text-primary">${esc(u.modul)}</span></td><td class="fw-semibold">${esc(u.nama)}</td><td>${esc(u.berakhir)}</td><td>${zoneBadge(u.zone, u.sisa)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-center text-muted py-3">Seluruh dokumen perusahaan Anda aman.</td></tr>';
 
       document.getElementById('view-container').innerHTML = `
@@ -1282,12 +1299,13 @@ async function renderDashboard() {
           <div class="dbest-hero-content">
             <div class="small opacity-90">Portal Pengajuan Kontraktor &middot; ${esc(d.user.perusahaan)}</div>
             <h2>${esc(d.user.nama)}</h2>
-            <p>Kelola pengajuan MCU, Induksi, Mine Permit, SIMPER, SPIP, Uji Kelayakan, PTW, dan Hazard Report milik <strong>${esc(d.user.perusahaan)}</strong>. Persetujuan diproses oleh Dokter &amp; Owner OHSE.</p>
+            <p>Kelola pengajuan berjenjang <strong>MCU &rarr; Induksi &rarr; Mine Permit &rarr; SIMPER</strong> milik <strong>${esc(d.user.perusahaan)}</strong>. Persetujuan diproses oleh Dokter &amp; Owner OHSE.</p>
             <div class="d-flex flex-wrap gap-2">
               <span class="hero-pill"><i class="bi bi-calendar3"></i>${esc(d.tanggalHariIni)}</span>
-              <button type="button" class="hero-pill" onclick="navigate('mcu')"><i class="bi bi-plus-circle"></i>Ajukan MCU</button>
-              <button type="button" class="hero-pill" onclick="navigate('permit')"><i class="bi bi-person-badge"></i>Ajukan Permit</button>
-              <button type="button" class="hero-pill" onclick="navigate('ptw')"><i class="bi bi-file-earmark-check"></i>Ajukan PTW</button>
+              <button type="button" class="hero-pill" onclick="navigate('mcu')"><i class="bi bi-heart-pulse"></i>1. Ajukan MCU</button>
+              <button type="button" class="hero-pill" onclick="navigate('induksi')"><i class="bi bi-person-video3"></i>2. Ajukan Induksi</button>
+              <button type="button" class="hero-pill" onclick="navigate('permit')"><i class="bi bi-person-badge"></i>3. Ajukan Mine Permit</button>
+              <button type="button" class="hero-pill" onclick="navigate('simper')"><i class="bi bi-card-checklist"></i>4. Ajukan SIMPER</button>
             </div>
           </div>
         </div>
@@ -1296,24 +1314,20 @@ async function renderDashboard() {
           <div class="col-6 col-lg-3"><div class="kpi-grad-card g-ind" onclick="navigate('induksi')"><i class="bi bi-person-video3 kpi-bg-icon"></i><div class="kpi-lbl">Pengajuan Induksi</div><div class="kpi-val">${d.kpis.induksi}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
           <div class="col-6 col-lg-3"><div class="kpi-grad-card g-mpm" onclick="navigate('permit')"><i class="bi bi-person-badge kpi-bg-icon"></i><div class="kpi-lbl">Mine Permit</div><div class="kpi-val">${d.kpis.permit}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
           <div class="col-6 col-lg-3"><div class="kpi-grad-card g-smp" onclick="navigate('simper')"><i class="bi bi-card-checklist kpi-bg-icon"></i><div class="kpi-lbl">SIMPER</div><div class="kpi-val">${d.kpis.simper}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
-          <div class="col-6 col-lg-3"><div class="kpi-grad-card g-spip" onclick="navigate('spip')"><i class="bi bi-truck-flatbed kpi-bg-icon"></i><div class="kpi-lbl">SPIP / Unit</div><div class="kpi-val">${d.kpis.spip}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
-          <div class="col-6 col-lg-3"><div class="kpi-grad-card g-auth" onclick="navigate('authority')"><i class="bi bi-award kpi-bg-icon"></i><div class="kpi-lbl">Authority</div><div class="kpi-val">${d.kpis.authority}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
-          <div class="col-6 col-lg-3"><div class="kpi-grad-card g-uji" onclick="navigate('uji')"><i class="bi bi-tools kpi-bg-icon"></i><div class="kpi-lbl">Uji Kelayakan</div><div class="kpi-val">${d.kpis.uji}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
-          <div class="col-6 col-lg-3"><div class="kpi-grad-card g-ctms" onclick="navigate('ptw')"><i class="bi bi-file-earmark-check kpi-bg-icon"></i><div class="kpi-lbl">Izin Kerja (PTW)</div><div class="kpi-val">${d.kpis.ptw}</div><div class="kpi-link">Kelola Pengajuan <i class="bi bi-arrow-right"></i></div></div></div>
         </div>
         <div class="card"><div class="card-body">
           <h5 class="card-title">Dokumen Perusahaan Anda yang Perlu Segera Diperpanjang</h5>
           <div class="table-responsive"><table class="table table-hover table-dbest mb-0">
-            <thead><tr><th>Modul</th><th>Nama / Unit</th><th>Berakhir</th><th>Sisa</th></tr></thead>
+            <thead><tr><th>Modul</th><th>Nama</th><th>Berakhir</th><th>Sisa</th></tr></thead>
             <tbody>${urgentRows}</tbody>
           </table></div>
         </div></div>`;
       return;
     }
 
-    // C. TAMPILAN LENGKAP ADMIN & OWNER
+    // C. TAMPILAN ADMIN & OWNER (Fokus Modul Final: MCU, Induksi, Mine Permit, SIMPER, Manpower)
     const monCard = (title, route, sub, counts) => `
-      <div class="col-md-6 col-xl-3">
+      <div class="col-md-4">
         <div class="mb-subcard">
           <div class="d-flex justify-content-between align-items-baseline mb-2">
             <h6 class="fw-bold mb-0">${esc(title)}</h6>
@@ -1327,11 +1341,9 @@ async function renderDashboard() {
         </div>
       </div>`;
 
-    const urgentRows = d.perluTindakLanjut.slice(0, 8).map(u => `
+    const urgentActive = (d.perluTindakLanjut || []).filter(u => String(u.modul || '').toUpperCase() !== 'SPIP');
+    const urgentRows = urgentActive.slice(0, 8).map(u => `
       <tr><td><span class="badge bg-primary-subtle text-primary">${esc(u.modul)}</span></td><td class="fw-semibold">${esc(u.nama)}</td><td>${esc(u.perusahaan)}</td><td>${esc(u.berakhir)}</td><td>${zoneBadge(u.zone, u.sisa)}</td></tr>`).join('') || `<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada dokumen kritis / expired saat ini.</td></tr>`;
-
-    const authRows = d.authExpiring.slice(0, 6).map(a => `
-      <tr><td class="fw-semibold">${esc(a.nama)}</td><td>${esc(a.klasifikasi)}</td><td>${esc(a.sertifikasi)}</td><td>${esc(a.expired)}</td><td>${zoneBadge(a.daysLeft < 0 ? 'expired' : (a.daysLeft <= 30 ? 'kritis' : 'waspada'), a.sisa)}</td></tr>`).join('') || `<tr><td colspan="5" class="text-center text-muted py-3">Seluruh sertifikat Authority aman (&gt; 90 hari).</td></tr>`;
 
     const simperLatestHtml = d.latestSimper.map(s => `
       <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
@@ -1339,20 +1351,19 @@ async function renderDashboard() {
         <div class="text-end">${statusBadge(s.status)}<div class="text-muted" style="font-size:11px;">${esc(s.tanggal)}</div></div>
       </div>`).join('') || '<div class="text-muted small py-3 text-center">Belum ada data SIMPER.</div>';
 
-    const topLokasiHtml = d.analisa.topLokasi.map(l => `<span class="badge rounded-pill bg-light text-dark border me-1 mb-1 px-3 py-2">${esc(l.lokasi)} <strong class="text-primary">${l.total}</strong> <span class="text-danger">(${l.open} open)</span></span>`).join('') || '<span class="text-muted small">Belum ada temuan.</span>';
-    const jenisInspeksiHtml = Object.keys(d.analisa.jenisInspeksi).map(k => `<div class="d-flex justify-content-between small py-1 border-bottom"><span>${esc(k)}</span><strong>${d.analisa.jenisInspeksi[k]}</strong></div>`).join('') || '<div class="text-muted small">Belum ada data inspeksi.</div>';
-
     document.getElementById('view-container').innerHTML = `
       <div class="dbest-hero">
         <div class="dbest-hero-content">
           <div class="small opacity-90">Selamat datang kembali &#128075; &middot; Mode <strong>${esc(role)}</strong></div>
           <h2>${esc(d.user.nama)}</h2>
-          <p>Pantau ringkasan MCU, Verifikasi Dokter, Induksi, Mine Permit, dan SIMPER ${esc(APP.settings.company_name)} dalam satu layar.</p>
+          <p>Pantau ringkasan alur kepatuhan <strong>MCU &rarr; Induksi &rarr; Mine Permit &rarr; SIMPER</strong> ${esc(APP.settings.company_name)} dalam satu layar.</p>
           <div class="d-flex flex-wrap gap-2">
             <span class="hero-pill"><i class="bi bi-calendar3"></i>${esc(d.tanggalHariIni)}</span>
-            <button type="button" class="hero-pill" onclick="navigate('hazard')"><i class="bi bi-exclamation-triangle"></i>Hazard Report</button>
-            <button type="button" class="hero-pill" onclick="navigate('inspeksi')"><i class="bi bi-clipboard-check"></i>Inspeksi</button>
-            <button type="button" class="hero-pill" onclick="navigate('spip')"><i class="bi bi-truck"></i>SPIP</button>
+            <button type="button" class="hero-pill" onclick="navigate('mcu')"><i class="bi bi-heart-pulse"></i>MCU</button>
+            <button type="button" class="hero-pill" onclick="navigate('induksi')"><i class="bi bi-person-video3"></i>Induksi</button>
+            <button type="button" class="hero-pill" onclick="navigate('permit')"><i class="bi bi-person-badge"></i>Mine Permit</button>
+            <button type="button" class="hero-pill" onclick="navigate('simper')"><i class="bi bi-card-checklist"></i>SIMPER</button>
+            ${role === 'Admin' ? `<button type="button" class="hero-pill" onclick="navigate('accounts')"><i class="bi bi-people"></i>Kelola Akun</button>` : ''}
             ${role === 'Admin' ? `<button type="button" class="hero-pill" onclick="navigate('app_settings')"><i class="bi bi-palette"></i>Edit Nama &amp; Logo</button>` : ''}
           </div>
         </div>
@@ -1362,51 +1373,38 @@ async function renderDashboard() {
         <div class="card-body">
           <h5 class="card-title">Menunggu Persetujuan &amp; Verifikasi</h5>
           <div class="row g-3 mt-1">
-            <div class="col-md-4"><div class="approval-tile" onclick="navigate('out_mcu')"><div class="approval-icon green"><i class="bi bi-activity"></i></div><div><div class="fs-3 fw-bold lh-1 text-dark">${d.approvals.mcu}</div><div class="text-muted small mt-1">MCU Siap Approval Owner</div></div></div></div>
-            <div class="col-md-4"><div class="approval-tile" onclick="navigate('out_induksi')"><div class="approval-icon blue"><i class="bi bi-person-check"></i></div><div><div class="fs-3 fw-bold lh-1 text-dark">${d.approvals.induksi}</div><div class="text-muted small mt-1">Approval Induksi</div></div></div></div>
             <div class="col-md-4"><div class="approval-tile" onclick="navigate('${role === 'Admin' ? 'verifikasi_mcu' : 'mcu'}')"><div class="approval-icon amber"><i class="bi bi-heart-pulse"></i></div><div><div class="fs-3 fw-bold lh-1 text-dark">${d.approvals.mcuDokter}</div><div class="text-muted small mt-1">MCU di Antrean Dokter</div></div></div></div>
+            <div class="col-md-4"><div class="approval-tile" onclick="navigate('out_induksi')"><div class="approval-icon blue"><i class="bi bi-person-check"></i></div><div><div class="fs-3 fw-bold lh-1 text-dark">${d.approvals.induksi}</div><div class="text-muted small mt-1">Approval Induksi</div></div></div></div>
+            <div class="col-md-4"><div class="approval-tile" onclick="navigate('out_permit')"><div class="approval-icon green"><i class="bi bi-person-badge"></i></div><div><div class="fs-3 fw-bold lh-1 text-dark">${d.kpis.permit}</div><div class="text-muted small mt-1">Total Mine Permit &amp; Antrean</div></div></div></div>
           </div>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-body">
-          <div class="d-flex flex-wrap justify-content-between align-items-center">
-            <h5 class="card-title">Monitoring Masa Berlaku <span>| MCU &middot; Mine Permit &middot; SIMPER &middot; SPIP</span></h5>
-            <a href="javascript:void(0)" class="fw-semibold small" onclick="navigate('monitoring')">Lihat semua &raquo;</a>
-          </div>
-          <div class="row g-3 mt-1">
-            ${monCard('MCU', 'manpower', 'karyawan aktif', d.monitoring.mcu)}
-            ${monCard('Mine Permit', 'permit', 'mengikuti MCU', d.monitoring.permit)}
-            ${monCard('SIMPER', 'simper', 'izin operator', d.monitoring.simper)}
-            ${monCard('SPIP', 'spip', 'unit aktif', d.monitoring.spip)}
-          </div>
-        </div>
-      </div>
-
-      <div class="card"><div class="card-body">
-        <div class="d-flex justify-content-between align-items-center"><h5 class="card-title">Perlu Tindak Lanjut <span>| sudah lewat atau &le; 30 hari</span></h5><a href="javascript:void(0)" class="fw-semibold small" onclick="navigate('monitoring')">Lihat semua &raquo;</a></div>
-        <div class="table-responsive mt-2"><table class="table table-hover table-dbest mb-0"><thead><tr><th>Modul</th><th>Nama / Unit</th><th>Perusahaan</th><th>Berakhir</th><th>Sisa</th></tr></thead><tbody>${urgentRows}</tbody></table></div>
-      </div></div>
 
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi-grad-card g-mcu" onclick="navigate('mcu')"><i class="bi bi-heart-pulse kpi-bg-icon"></i><div class="kpi-lbl">Total MCU</div><div class="kpi-val">${d.kpis.mcu}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
         <div class="col-6 col-lg-3"><div class="kpi-grad-card g-ind" onclick="navigate('induksi')"><i class="bi bi-person-video3 kpi-bg-icon"></i><div class="kpi-lbl">Total Induksi</div><div class="kpi-val">${d.kpis.induksi}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
         <div class="col-6 col-lg-3"><div class="kpi-grad-card g-mpm" onclick="navigate('permit')"><i class="bi bi-person-badge kpi-bg-icon"></i><div class="kpi-lbl">Total Mine Permit</div><div class="kpi-val">${d.kpis.permit}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
         <div class="col-6 col-lg-3"><div class="kpi-grad-card g-smp" onclick="navigate('simper')"><i class="bi bi-card-checklist kpi-bg-icon"></i><div class="kpi-lbl">Total SIMPER</div><div class="kpi-val">${d.kpis.simper}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
-        <div class="col-6 col-lg-3"><div class="kpi-grad-card g-auth" onclick="navigate('authority')"><i class="bi bi-award kpi-bg-icon"></i><div class="kpi-lbl">Total Authority</div><div class="kpi-val">${d.kpis.authority}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
-        <div class="col-6 col-lg-3"><div class="kpi-grad-card g-uji" onclick="navigate('uji')"><i class="bi bi-tools kpi-bg-icon"></i><div class="kpi-lbl">Uji Kelayakan</div><div class="kpi-val">${d.kpis.uji}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
-        <div class="col-6 col-lg-3"><div class="kpi-grad-card g-spip" onclick="navigate('spip')"><i class="bi bi-truck-flatbed kpi-bg-icon"></i><div class="kpi-lbl">Total SPIP</div><div class="kpi-val">${d.kpis.spip}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
-        <div class="col-6 col-lg-3"><div class="kpi-grad-card g-ctms" onclick="navigate('ctms_sop')"><i class="bi bi-folder2-open kpi-bg-icon"></i><div class="kpi-lbl">Dokumen CTMS</div><div class="kpi-val">${d.kpis.ctms}</div><div class="kpi-link">Lihat data <i class="bi bi-arrow-right"></i></div></div></div>
       </div>
 
-      <div class="row g-3 mb-4">
-        <div class="col-6 col-md-4 col-xl"><div class="mini-card" onclick="navigate('campaign_content')"><div class="mini-card-icon bg-primary-subtle text-primary"><i class="bi bi-megaphone"></i></div><div><div class="fw-bold fs-5 lh-1">${d.kpis.content}</div><div class="small text-muted">Content Campaign</div></div></div></div>
-        <div class="col-6 col-md-4 col-xl"><div class="mini-card" onclick="navigate('campaign_article')"><div class="mini-card-icon bg-info-subtle text-info"><i class="bi bi-journal-text"></i></div><div><div class="fw-bold fs-5 lh-1">${d.kpis.article}</div><div class="small text-muted">Article</div></div></div></div>
-        <div class="col-6 col-md-4 col-xl"><div class="mini-card" onclick="navigate('fieldbreak')"><div class="mini-card-icon bg-warning-subtle text-warning"><i class="bi bi-broadcast"></i></div><div><div class="fw-bold fs-5 lh-1">${d.kpis.fieldBreak}</div><div class="small text-muted">Field Break</div></div></div></div>
-        <div class="col-6 col-md-6 col-xl"><div class="mini-card" onclick="navigate('cuti')"><div class="mini-card-icon bg-danger-subtle text-danger"><i class="bi bi-calendar-check"></i></div><div><div class="fw-bold fs-5 lh-1">${d.kpis.cutiPending}</div><div class="small text-muted">Cuti Pending</div></div></div></div>
-        <div class="col-12 col-md-6 col-xl"><div class="mini-card" onclick="navigate('ptw')"><div class="mini-card-icon bg-success-subtle text-success"><i class="bi bi-file-earmark-check"></i></div><div><div class="fw-bold fs-5 lh-1">${d.kpis.ptw}</div><div class="small text-muted">Perizinan Kerja</div></div></div></div>
+      <div class="card">
+        <div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between align-items-center">
+            <h5 class="card-title">Monitoring Masa Berlaku <span>| MCU &middot; Mine Permit &middot; SIMPER</span></h5>
+            <a href="javascript:void(0)" class="fw-semibold small" onclick="navigate('monitoring')">Lihat semua &raquo;</a>
+          </div>
+          <div class="row g-3 mt-1">
+            ${monCard('MCU', 'manpower', 'karyawan aktif', d.monitoring.mcu)}
+            ${monCard('Mine Permit', 'permit', 'mengikuti MCU', d.monitoring.permit)}
+            ${monCard('SIMPER', 'simper', 'izin operator', d.monitoring.simper)}
+          </div>
+        </div>
       </div>
+
+      <div class="card"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center"><h5 class="card-title">Perlu Tindak Lanjut <span>| sudah lewat atau &le; 30 hari</span></h5><a href="javascript:void(0)" class="fw-semibold small" onclick="navigate('monitoring')">Lihat semua &raquo;</a></div>
+        <div class="table-responsive mt-2"><table class="table table-hover table-dbest mb-0"><thead><tr><th>Modul</th><th>Nama</th><th>Perusahaan</th><th>Berakhir</th><th>Sisa</th></tr></thead><tbody>${urgentRows}</tbody></table></div>
+      </div></div>
 
       <div class="row g-3">
         <div class="col-lg-8"><div class="card"><div class="card-body"><h5 class="card-title">Tren Induksi <span>| Tahun 2026</span></h5><div id="chart-induksi"></div></div></div></div>
@@ -1414,49 +1412,9 @@ async function renderDashboard() {
       </div>
 
       <div class="row g-3">
-        <div class="col-lg-5"><div class="card"><div class="card-body"><h5 class="card-title">Reminder Sertifikat Authority</h5><div id="chart-authority"></div></div></div></div>
-        <div class="col-lg-7"><div class="card"><div class="card-body"><h5 class="card-title">Segera Diperpanjang <span>| &le; 90 hari</span></h5><div class="table-responsive"><table class="table table-sm table-hover table-dbest mb-0"><thead><tr><th>Nama</th><th>Klasifikasi</th><th>Sertifikasi</th><th>Expired</th><th>Sisa</th></tr></thead><tbody>${authRows}</tbody></table></div></div></div></div>
-      </div>
-
-      <div class="row g-3">
-        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">SPIP per Perusahaan</h5><div id="chart-spip"></div></div></div></div>
-        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Dokumen CTMS per Kategori</h5><div id="chart-ctms"></div></div></div></div>
-      </div>
-
-      <div class="row g-3">
-        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Commissioning <span>| Ringkasan Status</span></h5>
-          <div class="row g-2 mt-2">
-            <div class="col-4"><div class="p-3 rounded-3 bg-success-subtle text-center" style="cursor:pointer" onclick="navigate('spip')"><div class="fs-3 fw-bold text-success">${d.commStatus.Approve}</div><div class="small fw-semibold text-success">Approve</div></div></div>
-            <div class="col-4"><div class="p-3 rounded-3 bg-warning-subtle text-center" style="cursor:pointer" onclick="navigate('out_spip')"><div class="fs-3 fw-bold text-dark">${d.commStatus.Proses}</div><div class="small fw-semibold text-dark">Proses</div></div></div>
-            <div class="col-4"><div class="p-3 rounded-3 bg-danger-subtle text-center" style="cursor:pointer" onclick="navigate('spip')"><div class="fs-3 fw-bold text-danger">${d.commStatus.Reject}</div><div class="small fw-semibold text-danger">Reject</div></div></div>
-          </div>
-        </div></div></div>
+        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Manpower per Perusahaan</h5><div id="chart-manpower-corp"></div></div></div></div>
         <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">SIMPER Terbaru <span>| 5 terakhir</span></h5>${simperLatestHtml}</div></div></div>
-      </div>
-
-      <div class="row g-3">
-        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Hazard Report &amp; Inspeksi</h5>
-          <div class="mb-3"><div class="d-flex justify-content-between small fw-semibold mb-1"><span>Hazard (${d.hazardStats.persen}% ditutup)</span><span>Ditutup ${d.hazardStats.ditutup} &middot; Terbuka ${d.hazardStats.terbuka}</span></div><div class="progress" style="height:10px;"><div class="progress-bar bg-success" style="width:${d.hazardStats.persen}%"></div></div></div>
-          <div class="mb-3"><div class="d-flex justify-content-between small fw-semibold mb-1"><span>Inspeksi (${d.inspeksiStats.persen}% ditutup)</span><span>Ditutup ${d.inspeksiStats.ditutup} &middot; Terbuka ${d.inspeksiStats.terbuka}</span></div><div class="progress" style="height:10px;"><div class="progress-bar bg-primary" style="width:${d.inspeksiStats.persen}%"></div></div></div>
-          <div class="small fw-semibold text-muted mb-2">Lokasi temuan terbanyak</div><div>${topLokasiHtml}</div>
-        </div></div></div>
-        <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Analisa Temuan</h5>
-          <div class="row g-3">
-            <div class="col-sm-6">
-              <div class="small fw-bold text-primary mb-1">Kategori Bahaya</div>
-              <div class="d-flex justify-content-between small py-1 border-bottom"><span>Unsafe Action</span><strong>${d.analisa.kategoriBahaya.Unsafe_Action}</strong></div>
-              <div class="d-flex justify-content-between small py-1 border-bottom mb-2"><span>Unsafe Condition</span><strong>${d.analisa.kategoriBahaya.Unsafe_Condition}</strong></div>
-              <div class="small fw-bold text-primary mb-1">Tingkat Risiko</div>
-              <div class="d-flex justify-content-between small py-1 border-bottom"><span class="text-danger fw-semibold">Level Tinggi</span><strong>${d.analisa.tingkatRisiko['Level Tinggi']}</strong></div>
-              <div class="d-flex justify-content-between small py-1 border-bottom"><span class="text-warning fw-semibold">Level Sedang</span><strong>${d.analisa.tingkatRisiko['Level Sedang']}</strong></div>
-              <div class="d-flex justify-content-between small py-1"><span class="text-info fw-semibold">Level Rendah</span><strong>${d.analisa.tingkatRisiko['Level Rendah']}</strong></div>
-            </div>
-            <div class="col-sm-6"><div class="small fw-bold text-primary mb-1">Jenis Inspeksi</div>${jenisInspeksiHtml}</div>
-          </div>
-        </div></div></div>
-      </div>
-
-      <div class="card"><div class="card-body"><h5 class="card-title">Manpower per Perusahaan</h5><div id="chart-manpower-corp"></div></div></div>`;
+      </div>`;
 
     renderDashboardCharts(d);
   } catch (err) {
@@ -1466,52 +1424,40 @@ async function renderDashboard() {
 }
 
 function renderDashboardCharts(d) {
-  const c1 = new ApexCharts(document.querySelector('#chart-induksi'), {
-    chart: { type: 'bar', height: 250, toolbar: { show: false } },
-    series: [{ name: 'Peserta Induksi', data: d.charts.induksiBulanan }],
-    xaxis: { categories: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] },
-    colors: ['#4154f1'], plotOptions: { bar: { borderRadius: 6, columnWidth: '50%' } }, dataLabels: { enabled: false }
-  }); c1.render(); APP.charts.push(c1);
+  const el1 = document.querySelector('#chart-induksi');
+  if (el1) {
+    const c1 = new ApexCharts(el1, {
+      chart: { type: 'bar', height: 250, toolbar: { show: false } },
+      series: [{ name: 'Peserta Induksi', data: d.charts.induksiBulanan }],
+      xaxis: { categories: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] },
+      colors: ['#4154f1'], plotOptions: { bar: { borderRadius: 6, columnWidth: '50%' } }, dataLabels: { enabled: false }
+    }); c1.render(); APP.charts.push(c1);
+  }
 
-  const c2 = new ApexCharts(document.querySelector('#chart-karyawan'), {
-    chart: { type: 'donut', height: 250 },
-    series: [d.charts.karyawanAktif, d.charts.karyawanNonAktif],
-    labels: ['Aktif', 'Non-Aktif'], colors: ['#198754', '#dc3545'], legend: { position: 'bottom' }
-  }); c2.render(); APP.charts.push(c2);
+  const el2 = document.querySelector('#chart-karyawan');
+  if (el2) {
+    const c2 = new ApexCharts(el2, {
+      chart: { type: 'donut', height: 250 },
+      series: [d.charts.karyawanAktif, d.charts.karyawanNonAktif],
+      labels: ['Aktif', 'Non-Aktif'], colors: ['#198754', '#dc3545'], legend: { position: 'bottom' }
+    }); c2.render(); APP.charts.push(c2);
+  }
 
-  const c3 = new ApexCharts(document.querySelector('#chart-authority'), {
-    chart: { type: 'bar', height: 230, toolbar: { show: false } },
-    series: [{ name: 'Sertifikat', data: [d.charts.authBuckets.aman, d.charts.authBuckets.perhatian, d.charts.authBuckets.segera, d.charts.authBuckets.kritis] }],
-    xaxis: { categories: ['Aman (>180)', 'Perhatian (91-180)', 'Segera (31-90)', 'Kritis (<=30)'] },
-    colors: ['#198754', '#0dcaf0', '#ffc107', '#dc3545'], plotOptions: { bar: { distributed: true, borderRadius: 6, horizontal: true } }, legend: { show: false }
-  }); c3.render(); APP.charts.push(c3);
-
-  const spipKeys = Object.keys(d.charts.spipByCorp);
-  const c4 = new ApexCharts(document.querySelector('#chart-spip'), {
-    chart: { type: 'bar', height: 230, toolbar: { show: false } },
-    series: [{ name: 'Unit SPIP', data: spipKeys.map(k => d.charts.spipByCorp[k]) }],
-    xaxis: { categories: spipKeys.map(k => k.replace('PT ', '')) }, colors: ['#6366f1'], plotOptions: { bar: { borderRadius: 6, horizontal: true } }
-  }); c4.render(); APP.charts.push(c4);
-
-  const ctmsKeys = Object.keys(d.charts.ctmsByCat);
-  const c5 = new ApexCharts(document.querySelector('#chart-ctms'), {
-    chart: { type: 'bar', height: 230, toolbar: { show: false } },
-    series: [{ name: 'Dokumen', data: ctmsKeys.map(k => d.charts.ctmsByCat[k]) }],
-    xaxis: { categories: ctmsKeys }, colors: ['#134e5e'], plotOptions: { bar: { borderRadius: 6 } }
-  }); c5.render(); APP.charts.push(c5);
-
-  const corps = d.charts.manpowerByCorp;
-  const c6 = new ApexCharts(document.querySelector('#chart-manpower-corp'), {
-    chart: { type: 'bar', height: 260, stacked: true, toolbar: { show: false } },
-    series: [
-      { name: 'Expired', data: corps.map(c => c.expired) },
-      { name: '<= 30 hari', data: corps.map(c => c.kritis) },
-      { name: '31-60 hari', data: corps.map(c => c.waspada) },
-      { name: '> 60 hari', data: corps.map(c => c.aman) }
-    ],
-    xaxis: { categories: corps.map(c => c.perusahaan.replace('PT ', '')) },
-    colors: ['#dc3545', '#fd7e14', '#ffc107', '#198754'], legend: { position: 'top' }
-  }); c6.render(); APP.charts.push(c6);
+  const el6 = document.querySelector('#chart-manpower-corp');
+  if (el6) {
+    const corps = d.charts.manpowerByCorp;
+    const c6 = new ApexCharts(el6, {
+      chart: { type: 'bar', height: 260, stacked: true, toolbar: { show: false } },
+      series: [
+        { name: 'Expired', data: corps.map(c => c.expired) },
+        { name: '<= 30 hari', data: corps.map(c => c.kritis) },
+        { name: '31-60 hari', data: corps.map(c => c.waspada) },
+        { name: '> 60 hari', data: corps.map(c => c.aman) }
+      ],
+      xaxis: { categories: corps.map(c => c.perusahaan.replace('PT ', '')) },
+      colors: ['#dc3545', '#fd7e14', '#ffc107', '#198754'], legend: { position: 'top' }
+    }); c6.render(); APP.charts.push(c6);
+  }
 }
 
 /* ============================================================================
@@ -3385,7 +3331,7 @@ async function renderMonitoringPage() {
     const corpRows = d.charts.manpowerByCorp.map(c => `
       <tr><td class="fw-semibold">${esc(c.perusahaan)}</td><td>${c.total}</td><td class="text-success fw-semibold">${c.aktif}</td><td>${c.nonaktif}</td>
       <td class="text-danger fw-bold">${c.expired}</td><td class="text-orange fw-bold">${c.kritis}</td><td class="text-warning fw-bold">${c.waspada}</td><td class="text-success fw-bold">${c.aman}</td><td class="text-muted">${c.kosong}</td></tr>`).join('');
-    const urgentRows = d.perluTindakLanjut.map((u, i) => `
+    const urgentRows = (d.perluTindakLanjut || []).filter(u => String(u.modul || '').toUpperCase() !== 'SPIP').map((u, i) => `
       <tr><td>${i + 1}</td><td><span class="badge bg-primary-subtle text-primary">${esc(u.modul)}</span></td><td class="fw-semibold">${esc(u.nama)}</td><td>${esc(u.perusahaan)}</td><td>${esc(u.berakhir)}</td><td>${zoneBadge(u.zone, u.sisa)}</td></tr>`).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">Semua dokumen dalam kondisi aman.</td></tr>';
 
     document.getElementById('view-container').innerHTML = `
@@ -3906,6 +3852,7 @@ async function loadPublicConfig() {
       setTxt('lp-stat-corp', st.perusahaan);
       setTxt('lp-stat-mp', st.manpower);
       setTxt('lp-stat-permit', st.permit);
+      setTxt('lp-stat-mcu', st.mcu);
       setTxt('lp-stat-spip', st.spip);
     }
   } catch (e) {
