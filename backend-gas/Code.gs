@@ -158,6 +158,12 @@ function doPost(e) {
       case 'runSetupDatabase':
         result = apiRunSetupDatabase(token, !!payload.forceReseed);
         break;
+      case 'archiveAuditLogs':
+        result = apiArchiveAuditLogs(token, payload);
+        break;
+      case 'archiveClosedRecords':
+        result = apiArchiveClosedRecords(token, payload);
+        break;
       case 'updateProfile':
         result = apiUpdateProfile(token, payload);
         break;
@@ -1211,22 +1217,224 @@ function apiGetActivityLogs(token) {
   return { success: true, logs: dbReadAll('AuditLog').reverse() };
 }
 
+function getOrCreateArchiveSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties();
+  const savedId = props.getProperty('OHSE_ARCHIVE_SS_ID');
+  if (savedId) {
+    try {
+      return SpreadsheetApp.openById(savedId);
+    } catch (e) {
+      // Jika file arsip terhapus manual, buat baru
+    }
+  }
+  const archSs = SpreadsheetApp.create('OHSE_Portal_Archive_Database');
+  props.setProperty('OHSE_ARCHIVE_SS_ID', archSs.getId());
+  try {
+    const folder = getAttachmentFolder();
+    const file = DriveApp.getFileById(archSs.getId());
+    file.moveTo(folder);
+  } catch (e) {}
+  return archSs;
+}
+
+/**
+ * Arsipkan baris lama AuditLog ke Spreadsheet Arsip terpisah (OHSE_Portal_Archive_Database)
+ * agar Spreadsheet utama tetap ringan & cepat — KHUSUS ADMIN
+ */
+function apiArchiveAuditLogs(token, payload) {
+  const actor = requireRoles_(token, ['Admin']);
+  const keepLatest = Math.max(20, Math.min(2000, Number((payload && payload.keepLatest) || 200)));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = getSpreadsheet();
+    const sh = ss.getSheetByName('AuditLog');
+    if (!sh) throw new Error('Sheet AuditLog tidak ditemukan.');
+    const lastRow = sh.getLastRow();
+    const totalData = Math.max(0, lastRow - 1);
+    if (totalData <= keepLatest) {
+      return {
+        success: true,
+        archivedCount: 0,
+        remainingCount: totalData,
+        message: 'Jumlah log saat ini (' + totalData + ' baris) masih di bawah batas simpan (' + keepLatest + ' baris). Belum perlu diarsipkan.'
+      };
+    }
+
+    const toArchiveCount = totalData - keepLatest;
+    const headers = DB_SCHEMAS.AuditLog;
+    const oldValues = sh.getRange(2, 1, toArchiveCount, headers.length).getValues();
+
+    const archSs = getOrCreateArchiveSpreadsheet_();
+    const yearStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy');
+    const archSheetName = 'AuditLog_' + yearStr;
+    let archSh = archSs.getSheetByName(archSheetName);
+    if (!archSh) {
+      archSh = archSs.insertSheet(archSheetName);
+      archSh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      archSh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#0f2957').setFontColor('#ffffff');
+      archSh.setFrozenRows(1);
+    }
+
+    // Salin terlebih dahulu ke Spreadsheet Arsip, baru hapus dari Spreadsheet utama
+    const startRow = archSh.getLastRow() + 1;
+    archSh.getRange(startRow, 1, oldValues.length, headers.length).setValues(oldValues);
+    SpreadsheetApp.flush();
+
+    sh.deleteRows(2, toArchiveCount);
+    writeAuditLog(
+      actor.email,
+      actor.role,
+      'Administrasi Sistem',
+      'ARCHIVE_LOGS',
+      'Mengarsipkan ' + toArchiveCount + ' baris AuditLog lama ke ' + archSheetName + ' (menyisakan ' + keepLatest + ' log terbaru)'
+    );
+
+    return {
+      success: true,
+      archivedCount: toArchiveCount,
+      remainingCount: keepLatest + 1,
+      archiveSheetName: archSheetName,
+      archiveUrl: archSs.getUrl(),
+      message: 'Berhasil mengarsipkan ' + toArchiveCount + ' baris Log Aktivitas ke tab "' + archSheetName + '" di Spreadsheet Arsip.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Arsipkan transaksi operasional berstatus final (Closed/Ditutup/Selesai/Reject) sebelum tahun cutoff
+ * dari sheet bervolume tinggi (Hazard, Inspeksi, SafeBehaviour, PTW, Aktivitas) ke Spreadsheet Arsip — KHUSUS ADMIN
+ */
+function apiArchiveClosedRecords(token, payload) {
+  const actor = requireRoles_(token, ['Admin']);
+  const curYear = Number(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy'));
+  const beforeYear = Number((payload && payload.beforeYear) || curYear);
+  const targetSheets = ['Hazard', 'Inspeksi', 'SafeBehaviour', 'PTW', 'Aktivitas'];
+  const terminalStatuses = ['closed', 'ditutup', 'selesai', 'reject', 'ditolak', 'sudah dibaca', 'dibatalkan'];
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = getSpreadsheet();
+    const bySheet = {};
+    let totalArchived = 0;
+    let archSs = null;
+
+    targetSheets.forEach(function (sheetName) {
+      const sh = ss.getSheetByName(sheetName);
+      if (!sh || sh.getLastRow() <= 1) { bySheet[sheetName] = 0; return; }
+      const headers = DB_SCHEMAS[sheetName];
+      const allVals = sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues();
+      const statusIdx = headers.indexOf('status');
+      const dateIdx = headers.indexOf('tanggal') !== -1
+        ? headers.indexOf('tanggal')
+        : (headers.indexOf('tgl_mulai') !== -1
+          ? headers.indexOf('tgl_mulai')
+          : (headers.indexOf('waktu_observasi') !== -1 ? headers.indexOf('waktu_observasi') : headers.indexOf('created_at')));
+
+      const rowsToMove = [];
+      const rowNumsToDelete = [];
+
+      allVals.forEach(function (row, idx) {
+        const stVal = statusIdx !== -1 ? String(row[statusIdx] || '').trim().toLowerCase() : '';
+        const dtRaw = dateIdx !== -1 ? String(row[dateIdx] || '').trim() : '';
+        const yrMatch = dtRaw.match(/^(\d{4})/);
+        const recYear = yrMatch ? Number(yrMatch[1]) : 9999;
+
+        if (terminalStatuses.indexOf(stVal) !== -1 && recYear < beforeYear) {
+          rowsToMove.push(row);
+          rowNumsToDelete.push(idx + 2);
+        }
+      });
+
+      if (!rowsToMove.length) { bySheet[sheetName] = 0; return; }
+
+      if (!archSs) archSs = getOrCreateArchiveSpreadsheet_();
+      const archTab = sheetName + '_Before_' + beforeYear;
+      let archSh = archSs.getSheetByName(archTab);
+      if (!archSh) {
+        archSh = archSs.insertSheet(archTab);
+        archSh.getRange(1, 1, 1, headers.length).setValues([headers]);
+        archSh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#0f2957').setFontColor('#ffffff');
+        archSh.setFrozenRows(1);
+      }
+      archSh.getRange(archSh.getLastRow() + 1, 1, rowsToMove.length, headers.length).setValues(rowsToMove);
+      SpreadsheetApp.flush();
+
+      for (let i = rowNumsToDelete.length - 1; i >= 0; i--) {
+        sh.deleteRow(rowNumsToDelete[i]);
+      }
+      bySheet[sheetName] = rowsToMove.length;
+      totalArchived += rowsToMove.length;
+    });
+
+    if (totalArchived > 0) {
+      writeAuditLog(
+        actor.email,
+        actor.role,
+        'Administrasi Sistem',
+        'ARCHIVE_RECORDS',
+        'Mengarsipkan ' + totalArchived + ' transaksi final (< tahun ' + beforeYear + ') ke Spreadsheet Arsip'
+      );
+      CacheService.getScriptCache().remove('DBEST_PUBLIC_CFG');
+    }
+
+    return {
+      success: true,
+      archivedCount: totalArchived,
+      bySheet: bySheet,
+      archiveUrl: archSs ? archSs.getUrl() : '',
+      message: totalArchived > 0
+        ? ('Berhasil mengarsipkan ' + totalArchived + ' data transaksi selesai (sebelum tahun ' + beforeYear + ') ke Spreadsheet Arsip.')
+        : ('Tidak ditemukan transaksi berstatus selesai/ditutup sebelum tahun ' + beforeYear + '. Database utama sudah bersih.')
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function apiGetSystemInfo(token) {
   requireRoles_(token, ['Admin']);
   const ss = getSpreadsheet();
   const counts = {};
+  let totalRows = 0;
+  let totalCells = 0;
   Object.keys(DB_SCHEMAS).forEach(function (name) {
     const sh = ss.getSheetByName(name);
-    counts[name] = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    const r = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    counts[name] = r;
+    totalRows += r;
+    totalCells += (r + 1) * DB_SCHEMAS[name].length;
   });
+
+  const capacityPct = Math.min(100, Number(((totalCells / 10000000) * 100).toFixed(3)));
+  const auditLogCount = counts.AuditLog || 0;
+  const healthStatus = (capacityPct > 40 || auditLogCount > 3000)
+    ? 'Disarankan Arsip'
+    : (capacityPct > 15 || auditLogCount > 1000 ? 'Cukup Sibuk' : 'Optimal');
+
+  let archiveSpreadsheetUrl = '';
+  const archId = PropertiesService.getScriptProperties().getProperty('OHSE_ARCHIVE_SS_ID');
+  if (archId) {
+    try { archiveSpreadsheetUrl = SpreadsheetApp.openById(archId).getUrl(); } catch (e) {}
+  }
+
   return {
     success: true,
     settings: getAppSettingsMap(),
-    version: 'V3.2 (GAS JSON API + Vercel Frontend)',
+    version: 'V3.5 (GAS JSON API + Vercel Frontend + Archive Engine)',
     runtime: 'Google Apps Script V8 + Google Sheets',
     timezone: Session.getScriptTimeZone(),
     spreadsheetId: ss.getId(),
     spreadsheetUrl: ss.getUrl(),
+    archiveSpreadsheetUrl: archiveSpreadsheetUrl,
+    totalRows: totalRows,
+    totalCells: totalCells,
+    capacityPct: capacityPct,
+    auditLogCount: auditLogCount,
+    healthStatus: healthStatus,
     sheetCounts: counts,
     recentLogs: dbReadAll('AuditLog').slice(-30).reverse()
   };
