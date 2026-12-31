@@ -276,7 +276,7 @@
             <div class="col-6 col-md-3"><div class="p-3 rounded-3" style="background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.28);"><div class="small" style="color:#94a3b8;">Perusahaan</div><div class="fs-3 fw-bold text-white" id="lp-stat-corp">-</div></div></div>
             <div class="col-6 col-md-3"><div class="p-3 rounded-3" style="background:rgba(250,204,21,0.10);border:1px solid rgba(250,204,21,0.28);"><div class="small" style="color:#94a3b8;">Manpower</div><div class="fs-3 fw-bold text-warning" id="lp-stat-mp">-</div></div></div>
             <div class="col-6 col-md-3"><div class="p-3 rounded-3" style="background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);"><div class="small" style="color:#94a3b8;">Mine Permit</div><div class="fs-3 fw-bold text-info" id="lp-stat-permit">-</div></div></div>
-            <div class="col-6 col-md-3"><div class="p-3 rounded-3" style="background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.28);"><div class="small" style="color:#94a3b8;">Unit SPIP</div><div class="fs-3 fw-bold" style="color:#d8b4fe;" id="lp-stat-spip">-</div></div></div>
+            <div class="col-6 col-md-3"><div class="p-3 rounded-3" style="background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.28);"><div class="small" style="color:#94a3b8;">Total MCU</div><div class="fs-3 fw-bold" style="color:#d8b4fe;" id="lp-stat-mcu">-</div></div></div>
           </div>
 
           <div class="small fw-bold text-uppercase mb-2" style="color:#34d399;letter-spacing:1px;">4 Tahap Kepatuhan Berjenjang</div>
@@ -422,11 +422,11 @@
           </ul>
         </div>
 
-        <a class="nav-icon" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('cuti')" title="Cuti Tahunan">
+        <a class="nav-icon d-none-strict" data-wip="true" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('cuti')" title="Cuti Tahunan">
           <i class="bi bi-calendar-check"></i>
         </a>
 
-        <a class="nav-icon" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('fieldbreak')" title="Field Break">
+        <a class="nav-icon d-none-strict" data-wip="true" data-roles="Admin,Owner" href="javascript:void(0)" onclick="navigate('fieldbreak')" title="Field Break">
           <i class="bi bi-broadcast"></i>
         </a>
 
@@ -491,16 +491,16 @@
             <li data-roles="Admin,Owner,Kontraktor"><a data-route="induksi" onclick="navigate('induksi')"><i class="bi bi-circle-fill"></i>Induction</a></li>
             <li data-roles="Admin,Owner,Kontraktor"><a data-route="permit" onclick="navigate('permit')"><i class="bi bi-circle-fill"></i>Mine Permit</a></li>
             <li data-roles="Admin,Owner,Kontraktor"><a data-route="simper" onclick="navigate('simper')"><i class="bi bi-circle-fill"></i>Simper</a></li>
-            <li data-roles="Admin,Owner,Kontraktor"><a data-route="authority" onclick="navigate('authority')"><i class="bi bi-circle-fill"></i>Authority</a></li>
-            <li data-roles="Admin,Owner,Kontraktor"><a data-route="hazard" onclick="navigate('hazard')"><i class="bi bi-circle-fill"></i>Hazard Report</a></li>
-            <li data-roles="Admin,Owner"><a data-route="inspeksi" onclick="navigate('inspeksi')"><i class="bi bi-circle-fill"></i>Inspeksi</a></li>
-            <li data-roles="Admin,Owner,Kontraktor"><a data-route="spip" onclick="navigate('spip')"><i class="bi bi-circle-fill"></i>SPIP</a></li>
-            <li data-roles="Admin,Owner,Kontraktor"><a data-route="uji" onclick="navigate('uji')"><i class="bi bi-circle-fill"></i>Uji Kelayakan</a></li>
+            <li class="d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor"><a data-route="authority" onclick="navigate('authority')"><i class="bi bi-circle-fill"></i>Authority</a></li>
+            <li class="d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor"><a data-route="hazard" onclick="navigate('hazard')"><i class="bi bi-circle-fill"></i>Hazard Report</a></li>
+            <li class="d-none-strict" data-wip="true" data-roles="Admin,Owner"><a data-route="inspeksi" onclick="navigate('inspeksi')"><i class="bi bi-circle-fill"></i>Inspeksi</a></li>
+            <li class="d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor"><a data-route="spip" onclick="navigate('spip')"><i class="bi bi-circle-fill"></i>SPIP</a></li>
+            <li class="d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor"><a data-route="uji" onclick="navigate('uji')"><i class="bi bi-circle-fill"></i>Uji Kelayakan</a></li>
           </ul>
         </li>
 
-        <!-- 3. LINGKUNGAN (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 3. LINGKUNGAN (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-lingkungan">
             <i class="bi bi-tree menu-ic"></i><span>LINGKUNGAN</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -510,8 +510,8 @@
           </ul>
         </li>
 
-        <!-- 4. SMKP (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 4. SMKP (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-smkp">
             <i class="bi bi-shield-check menu-ic"></i><span>SMKP</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -522,8 +522,8 @@
           </ul>
         </li>
 
-        <!-- 5. SAFE BEHAVIOUR (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 5. SAFE BEHAVIOUR (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-bbs">
             <i class="bi bi-person-check menu-ic"></i><span>SAFE BEHAVIOUR</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -536,8 +536,8 @@
           </ul>
         </li>
 
-        <!-- 6. KUIS LIVE (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 6. KUIS LIVE (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-kuislive">
             <i class="bi bi-lightning-charge menu-ic"></i><span>KUIS LIVE</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -548,8 +548,8 @@
           </ul>
         </li>
 
-        <!-- 7. CTMS (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 7. CTMS (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-ctms">
             <i class="bi bi-folder2-open menu-ic"></i><span>CTMS</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -565,7 +565,7 @@
           </ul>
         </li>
 
-        <!-- 8. Master Data (Owner & Admin; Add Account khusus Admin) -->
+        <!-- 8. Master Data (Owner & Admin; Manajemen Akun khusus Admin) -->
         <li class="nav-item" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-masterdata">
             <i class="bi bi-hdd-stack menu-ic"></i><span>Master Data</span><i class="bi bi-chevron-down chevron"></i>
@@ -574,7 +574,7 @@
             <li><a data-route="perusahaan" onclick="navigate('perusahaan')"><i class="bi bi-circle-fill"></i>Perusahaan</a></li>
             <li><a data-route="unit_simper" onclick="navigate('unit_simper')"><i class="bi bi-circle-fill"></i>Unit</a></li>
             <li><a data-route="type_unit" onclick="navigate('type_unit')"><i class="bi bi-circle-fill"></i>Type Unit Simper</a></li>
-            <li><a data-route="unit_comm" onclick="navigate('unit_comm')"><i class="bi bi-circle-fill"></i>Unit Commissioning</a></li>
+            <li class="d-none-strict" data-wip="true"><a data-route="unit_comm" onclick="navigate('unit_comm')"><i class="bi bi-circle-fill"></i>Unit Commissioning</a></li>
             <li data-roles="Admin"><a data-route="accounts" onclick="navigate('accounts')"><i class="bi bi-circle-fill"></i>Manajemen Akun (Rilis/Hapus)</a></li>
           </ul>
         </li>
@@ -600,13 +600,13 @@
             <li><a data-route="out_mcu" onclick="navigate('out_mcu')"><i class="bi bi-circle-fill"></i>MCU (Siap Approve)</a></li>
             <li><a data-route="out_induksi" onclick="navigate('out_induksi')"><i class="bi bi-circle-fill"></i>Induction Outstanding</a></li>
             <li><a data-route="out_permit" onclick="navigate('out_permit')"><i class="bi bi-circle-fill"></i>Mine Permit Outstanding</a></li>
-            <li><a data-route="out_spip" onclick="navigate('out_spip')"><i class="bi bi-circle-fill"></i>SPIP Outstanding</a></li>
+            <li class="d-none-strict" data-wip="true"><a data-route="out_spip" onclick="navigate('out_spip')"><i class="bi bi-circle-fill"></i>SPIP Outstanding</a></li>
             <li><a data-route="out_simper" onclick="navigate('out_simper')"><i class="bi bi-circle-fill"></i>Simper Outstanding</a></li>
           </ul>
         </li>
 
-        <!-- 11. Campaign (Owner & Admin) -->
-        <li class="nav-item" data-roles="Admin,Owner">
+        <!-- 11. Campaign (Disembunyikan sementara — belum final) -->
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link collapsed" data-bs-toggle="collapse" href="#nav-campaign">
             <i class="bi bi-megaphone menu-ic"></i><span>Campaign</span><i class="bi bi-chevron-down chevron"></i>
           </a>
@@ -629,19 +629,19 @@
           </a>
         </li>
 
-        <!-- 13. Aktivitas -->
-        <li class="nav-heading" data-roles="Admin,Owner,Kontraktor">Aktivitas</li>
-        <li class="nav-item" data-roles="Admin,Owner,Kontraktor">
+        <!-- 13. Aktivitas (Disembunyikan sementara — belum final) -->
+        <li class="nav-heading d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor">Aktivitas</li>
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner,Kontraktor">
           <a class="nav-link" data-route="ptw" onclick="navigate('ptw')">
             <i class="bi bi-file-earmark-check menu-ic"></i><span>Perizinan Kerja (PTW)</span>
           </a>
         </li>
-        <li class="nav-item" data-roles="Admin,Owner">
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link" data-route="fieldbreak" onclick="navigate('fieldbreak')">
             <i class="bi bi-broadcast menu-ic"></i><span>Field Break</span>
           </a>
         </li>
-        <li class="nav-item" data-roles="Admin,Owner">
+        <li class="nav-item d-none-strict" data-wip="true" data-roles="Admin,Owner">
           <a class="nav-link" data-route="cuti" onclick="navigate('cuti')">
             <i class="bi bi-calendar-check menu-ic"></i><span>Cuti Tahunan</span>
           </a>
