@@ -212,6 +212,12 @@ async function gasCall(fnName, ...args) {
     case 'apiRunSetupDatabase':
       action = 'runSetupDatabase'; token = args[0] || '';
       payload = { forceReseed: !!args[1] }; break;
+    case 'apiArchiveAuditLogs':
+      action = 'archiveAuditLogs'; token = args[0] || '';
+      payload = args[1] || {}; break;
+    case 'apiArchiveClosedRecords':
+      action = 'archiveClosedRecords'; token = args[0] || '';
+      payload = args[1] || {}; break;
     case 'apiUpdateProfile':
       action = 'updateProfile'; token = args[0] || '';
       payload = args[1] || {}; break;
@@ -2757,7 +2763,8 @@ async function renderActivityLogPage() {
   document.getElementById('page-title').textContent = 'Log Aktivitas Sistem';
   document.getElementById('page-breadcrumb').textContent = 'Menu Khusus Admin / Log Aktivitas';
   document.getElementById('page-actions').innerHTML = `
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3" onclick="runArchiveAuditLogs(200)"><i class="bi bi-archive me-1"></i>Arsipkan Log Lama</button>
       <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="exportLogsCsv()"><i class="bi bi-download me-1"></i>Export CSV</button>
       <button class="btn btn-primary btn-sm rounded-pill px-3" onclick="renderActivityLogPage()"><i class="bi bi-arrow-clockwise me-1"></i>Muat Ulang</button>
     </div>`;
@@ -3410,28 +3417,117 @@ function filterRiwayatTable(q) {
 }
 
 async function renderAdminSistem() {
-  document.getElementById('page-title').textContent = 'Administrasi Sistem';
+  document.getElementById('page-title').textContent = 'Administrasi Sistem & Optimasi Database';
   document.getElementById('page-breadcrumb').textContent = 'Menu Khusus Admin / Administrasi Sistem';
-  showLoader('Memeriksa sistem...');
+  showLoader('Memeriksa kesehatan database...');
   try {
     const info = await gasCall('apiGetSystemInfo', APP.token);
     hideLoader();
     const sheetBadges = Object.keys(info.sheetCounts).map(k => `<div class="col-6 col-md-4 col-lg-3"><div class="p-2 border rounded-3 d-flex justify-content-between align-items-center bg-light"><span class="small fw-semibold">${esc(k)}</span><span class="badge bg-primary rounded-pill">${info.sheetCounts[k]}</span></div></div>`).join('');
+    const totalRows = info.totalRows || 0;
+    const totalCells = info.totalCells || 0;
+    const pct = info.capacityPct || 0;
+    const health = info.healthStatus || 'Optimal';
+    const healthCls = health === 'Optimal' ? 'bg-success' : (health === 'Cukup Sibuk' ? 'bg-warning text-dark' : 'bg-danger');
+    const curYear = new Date().getFullYear();
+
     document.getElementById('view-container').innerHTML = `
       <div class="card"><div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div><h5 class="card-title mb-0">${esc(APP.settings.app_name)} &mdash; ${esc(APP.settings.company_name)}</h5>
+          <div><h5 class="card-title mb-0">${esc(APP.settings.app_name)} ${APP.settings.company_name ? ('&mdash; ' + esc(APP.settings.company_name)) : ''}</h5>
           <div class="small text-muted">${esc(info.version)} &middot; ${esc(info.runtime)} &middot; ${esc(info.timezone)}</div></div>
           <div class="d-flex flex-wrap gap-2">
-            <a href="${esc(info.spreadsheetUrl)}" target="_blank" class="btn btn-success btn-sm rounded-pill px-3"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Buka Google Sheet</a>
+            <a href="${esc(info.spreadsheetUrl)}" target="_blank" class="btn btn-success btn-sm rounded-pill px-3"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Buka Sheet Utama</a>
+            ${info.archiveSpreadsheetUrl ? `<a href="${esc(info.archiveSpreadsheetUrl)}" target="_blank" class="btn btn-outline-success btn-sm rounded-pill px-3"><i class="bi bi-archive me-1"></i>Buka Sheet Arsip</a>` : ''}
             <button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="runAdminDbSetup(false)">Cek Skema Tabel</button>
             <button class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="runAdminDbSetup(true)">Reset Data Demo</button>
           </div>
         </div><hr>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4"><div class="p-3 rounded-3 bg-light border h-100">
+            <div class="small text-muted">Kesehatan Database Utama</div>
+            <div class="d-flex align-items-center gap-2 mt-1">
+              <span class="badge ${healthCls} rounded-pill px-3 py-2">${esc(health)}</span>
+              <span class="small fw-semibold text-dark">${totalRows.toLocaleString('id-ID')} baris aktif</span>
+            </div>
+            <div class="progress mt-2" style="height:7px;"><div class="progress-bar ${health === 'Optimal' ? 'bg-success' : 'bg-warning'}" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div>
+            <div class="small text-muted mt-1">${totalCells.toLocaleString('id-ID')} / 10.000.000 sel (${pct}%)</div>
+          </div></div>
+
+          <div class="col-md-4"><div class="p-3 rounded-3 border border-warning-subtle bg-warning-subtle bg-opacity-25 h-100">
+            <div class="small fw-bold text-dark mb-1"><i class="bi bi-journal-code me-1 text-warning"></i>Arsipkan Log Aktivitas (AuditLog)</div>
+            <div class="small text-muted mb-2">Saat ini: <strong>${info.auditLogCount || 0}</strong> baris. Pindahkan log lama ke Spreadsheet Arsip terpisah agar aplikasi tetap cepat.</div>
+            <div class="input-group input-group-sm">
+              <select id="arch-keep-logs" class="form-select">
+                <option value="100">Simpan 100 terbaru</option>
+                <option value="200" selected>Simpan 200 terbaru</option>
+                <option value="500">Simpan 500 terbaru</option>
+              </select>
+              <button type="button" class="btn btn-warning fw-semibold" onclick="runArchiveAuditLogs(document.getElementById('arch-keep-logs').value)">Arsipkan</button>
+            </div>
+          </div></div>
+
+          <div class="col-md-4"><div class="p-3 rounded-3 border border-info-subtle bg-info-subtle bg-opacity-25 h-100">
+            <div class="small fw-bold text-dark mb-1"><i class="bi bi-box-seam me-1 text-primary"></i>Arsip Transaksi Selesai (Tahunan)</div>
+            <div class="small text-muted mb-2">Pindahkan data <em>Closed/Ditutup/Selesai/Reject</em> (Hazard, Inspeksi, BBS, PTW, Aktivitas) ke Sheet Arsip. Data izin aktif tidak tersentuh.</div>
+            <div class="input-group input-group-sm">
+              <select id="arch-before-year" class="form-select">
+                <option value="${curYear}" selected>Sebelum Tahun ${curYear}</option>
+                <option value="${curYear - 1}">Sebelum Tahun ${curYear - 1}</option>
+              </select>
+              <button type="button" class="btn btn-primary fw-semibold" onclick="runArchiveClosedRecords(document.getElementById('arch-before-year').value)">Arsipkan</button>
+            </div>
+          </div></div>
+        </div>
+
         <div class="small fw-bold text-primary mb-2">Status 25 Tabel Google Sheets</div>
         <div class="row g-2">${sheetBadges}</div>
       </div></div>`;
   } catch (err) { hideLoader(); document.getElementById('view-container').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
+}
+
+async function runArchiveAuditLogs(keepLatest) {
+  const keep = Number(keepLatest || 200);
+  const c = await Swal.fire({
+    icon: 'question',
+    title: 'Arsipkan Log Aktivitas Lama?',
+    html: `Log di luar <strong>${keep} baris terbaru</strong> akan disalin otomatis ke Spreadsheet Arsip (<code>OHSE_Portal_Archive_Database</code>) di Google Drive lalu dibersihkan dari Sheet utama.`,
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Arsipkan Sekarang',
+    cancelButtonText: 'Batal'
+  });
+  if (!c.isConfirmed) return;
+  showLoader('Mengarsipkan AuditLog ke Spreadsheet Arsip...');
+  try {
+    const res = await gasCall('apiArchiveAuditLogs', APP.token, { keepLatest: keep });
+    hideLoader();
+    const linkHtml = res.archiveUrl ? `<br><br><a href="${esc(res.archiveUrl)}" target="_blank" class="btn btn-sm btn-success rounded-pill px-3">Buka Spreadsheet Arsip</a>` : '';
+    Swal.fire({ icon: 'success', title: res.archivedCount > 0 ? 'Arsip Berhasil!' : 'Sudah Optimal', html: esc(res.message) + linkHtml });
+    if (APP.currentRoute === 'log_aktivitas') renderActivityLogPage();
+    else renderAdminSistem();
+  } catch (err) { hideLoader(); Swal.fire({ icon: 'error', title: 'Gagal Mengarsipkan', text: err.message }); }
+}
+
+async function runArchiveClosedRecords(beforeYear) {
+  const yr = Number(beforeYear || new Date().getFullYear());
+  const c = await Swal.fire({
+    icon: 'question',
+    title: 'Arsipkan Transaksi Selesai (< ' + yr + ')?',
+    html: `Data berstatus <strong>Closed / Ditutup / Selesai / Reject</strong> sebelum tahun <strong>${yr}</strong> pada Hazard, Inspeksi, BBS, PTW, dan Aktivitas akan dipindahkan ke Spreadsheet Arsip.<br><br><span class="text-success small">Data MCU FIT, Mine Permit, SIMPER, dan dokumen aktif tidak akan disentuh.</span>`,
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Pindahkan ke Arsip',
+    cancelButtonText: 'Batal'
+  });
+  if (!c.isConfirmed) return;
+  showLoader('Mengarsipkan transaksi lama ke Spreadsheet Arsip...');
+  try {
+    const res = await gasCall('apiArchiveClosedRecords', APP.token, { beforeYear: yr });
+    hideLoader();
+    const linkHtml = res.archiveUrl ? `<br><br><a href="${esc(res.archiveUrl)}" target="_blank" class="btn btn-sm btn-success rounded-pill px-3">Buka Spreadsheet Arsip</a>` : '';
+    Swal.fire({ icon: 'success', title: res.archivedCount > 0 ? 'Arsip Transaksi Berhasil!' : 'Database Sudah Bersih', html: esc(res.message) + linkHtml });
+    renderAdminSistem();
+  } catch (err) { hideLoader(); Swal.fire({ icon: 'error', title: 'Gagal Mengarsipkan', text: err.message }); }
 }
 
 async function runAdminDbSetup(forceReseed) {
