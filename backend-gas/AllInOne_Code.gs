@@ -1,5 +1,5 @@
 // ============================================================================
-// OHSE PORTAL V3.5 — ALL-IN-ONE GOOGLE APPS SCRIPT BACKEND (+ ARCHIVE ENGINE)
+// OHSE PORTAL V3.6 — ALL-IN-ONE GOOGLE APPS SCRIPT BACKEND (+ QR VERIFY + ARCHIVE)
 // Gabungan Database.gs + Auth.gs + Code.gs (Tempel ke Code.gs tunggal)
 // ============================================================================
 
@@ -1185,6 +1185,9 @@ function doPost(e) {
       case 'publicConfig':
         result = apiGetPublicConfig();
         break;
+      case 'verifyCard':
+        result = apiVerifyCard(payload);
+        break;
       case 'generateCaptcha':
         result = apiGenerateCaptcha();
         break;
@@ -1326,6 +1329,143 @@ function apiGetPublicConfig() {
   };
   cache.put('DBEST_PUBLIC_CFG', JSON.stringify(result), 120);
   return result;
+}
+
+/**
+ * Verifikasi Publik Kartu Mine Permit / SIMPER / Authority / Sertifikat MCU via QR Code (TANPA LOGIN)
+ * Hanya mengembalikan informasi yang aman untuk verifikasi pos keamanan / inspektur lapangan.
+ */
+function apiVerifyCard(payload) {
+  ensureSchema(getSpreadsheet(), false);
+  const rawType = String((payload && payload.type) || '').trim().toLowerCase();
+  const code = String((payload && payload.code) || '').trim();
+  const settings = getAppSettingsMap();
+
+  if (!code) {
+    return {
+      success: true,
+      found: false,
+      valid: false,
+      statusCode: 'NOT_FOUND',
+      statusLabel: 'KODE KARTU KOSONG',
+      message: 'Silakan scan ulang QR Code atau masukkan nomor kartu yang valid.',
+      settings: settings
+    };
+  }
+
+  const codeUpper = code.toUpperCase();
+  const tryOrder = [];
+  if (rawType === 'permit' || rawType === 'minepermit') tryOrder.push('MinePermit');
+  else if (rawType === 'simper') tryOrder.push('Simper');
+  else if (rawType === 'authority') tryOrder.push('Authority');
+  else if (rawType === 'mcu') tryOrder.push('MCU');
+  ['MinePermit', 'Simper', 'Authority', 'MCU'].forEach(function (s) {
+    if (tryOrder.indexOf(s) === -1) tryOrder.push(s);
+  });
+
+  let matchedSheet = '';
+  let rec = null;
+
+  for (let i = 0; i < tryOrder.length; i++) {
+    const shName = tryOrder[i];
+    const rows = dbReadAll(shName);
+    const found = rows.find(function (r) {
+      if (shName === 'MCU') {
+        return String(r.no_sertifikat || '').trim().toUpperCase() === codeUpper
+          || String(r.no_registrasi || '').trim().toUpperCase() === codeUpper
+          || String(r.id || '').trim().toUpperCase() === codeUpper;
+      }
+      return String(r.no_registrasi || '').trim().toUpperCase() === codeUpper
+        || String(r.id || '').trim().toUpperCase() === codeUpper;
+    });
+    if (found) {
+      matchedSheet = shName;
+      rec = found;
+      break;
+    }
+  }
+
+  if (!rec) {
+    return {
+      success: true,
+      found: false,
+      valid: false,
+      statusCode: 'NOT_FOUND',
+      statusLabel: 'KARTU TIDAK DITEMUKAN',
+      message: 'Nomor kartu "' + code + '" tidak terdaftar di database resmi ' + (settings.app_name || 'OHSE Portal') + '.',
+      settings: settings
+    };
+  }
+
+  const expField = matchedSheet === 'MCU' ? 'tanggal_expired' : 'expired_date';
+  const expInfo = computeExpiryInfo_(rec[expField]);
+  const stLower = String(rec.status || '').toLowerCase();
+  const isApproved = matchedSheet === 'MCU'
+    ? (stLower.indexOf('sertifikat terbit') !== -1 || String(rec.status_medis || '').toLowerCase() === 'fit')
+    : (stLower === 'approve');
+  const isRejected = stLower === 'reject' || stLower === 'ditolak' || stLower === 'tidak aktif';
+  const isExpired = expInfo.zone === 'expired';
+
+  let valid = false;
+  let statusCode = 'PENDING';
+  let statusLabel = 'BELUM DISETUJUI';
+  if (isRejected) {
+    statusCode = 'REJECTED';
+    statusLabel = 'TIDAK AKTIF / DITOLAK';
+  } else if (!isApproved) {
+    statusCode = 'PENDING';
+    statusLabel = 'MENUNGGU APPROVAL';
+  } else if (isExpired) {
+    statusCode = 'EXPIRED';
+    statusLabel = 'KEDALUWARSA (EXPIRED)';
+  } else {
+    valid = true;
+    statusCode = 'VALID';
+    statusLabel = 'VALID & AKTIF';
+  }
+
+  const typeLabelMap = {
+    MinePermit: 'MINE PERMIT CARD',
+    Simper: 'KARTU SIMPER OPERATOR',
+    Authority: 'AUTHORITY CARD',
+    MCU: 'SERTIFIKAT KELAYAKAN MEDIS (MCU)'
+  };
+
+  return {
+    success: true,
+    found: true,
+    valid: valid,
+    statusCode: statusCode,
+    statusLabel: statusLabel,
+    cardType: typeLabelMap[matchedSheet] || matchedSheet,
+    sheetType: matchedSheet,
+    verifiedAt: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'),
+    card: {
+      no_registrasi: matchedSheet === 'MCU' ? (rec.no_sertifikat || rec.no_registrasi) : rec.no_registrasi,
+      nama: rec.nama || rec.nama_karyawan || rec.title || '-',
+      noid: rec.noid || '-',
+      perusahaan: rec.perusahaan || '-',
+      jabatan: rec.jabatan || '-',
+      departemen: rec.departemen || '-',
+      foto_url: rec.foto_url || '',
+      gol_darah: rec.gol_darah || '-',
+      type_card: rec.type_card || '',
+      jenis_sim: rec.jenis_sim || '',
+      simpol: rec.simpol || '',
+      unit_authority: rec.unit_authority || rec.sertifikasi || '',
+      no_sertifikat_mcu: rec.no_sertifikat_mcu || rec.no_sertifikat || '',
+      no_induksi: rec.no_induksi || '',
+      no_mine_permit: rec.no_mine_permit || '',
+      hasil_mcu: rec.hasil || '',
+      expired_date: rec[expField] || '-',
+      expired_zone: expInfo.zone,
+      expired_label: expInfo.label,
+      status: rec.status || '-',
+      approved_by: rec.approved_by || rec.dokter_pemeriksa || '-',
+      approved_at: rec.approved_at || rec.verified_at || '-'
+    },
+    settings: settings
+  };
 }
 
 /**
@@ -2520,7 +2660,7 @@ function apiGetSystemInfo(token) {
   return {
     success: true,
     settings: getAppSettingsMap(),
-    version: 'V3.5 (GAS JSON API + Vercel Frontend + Archive Engine)',
+    version: 'V3.6 (GAS JSON API + Vercel Frontend + QR Verify + Archive)',
     runtime: 'Google Apps Script V8 + Google Sheets',
     timezone: Session.getScriptTimeZone(),
     spreadsheetId: ss.getId(),
