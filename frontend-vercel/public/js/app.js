@@ -154,6 +154,8 @@ async function gasCall(fnName, ...args) {
   switch (fnName) {
     case 'apiGetPublicConfig':
       action = 'publicConfig'; break;
+    case 'apiVerifyCard':
+      action = 'verifyCard'; payload = args[0] || {}; break;
     case 'apiGenerateCaptcha':
       action = 'generateCaptcha'; break;
     case 'apiLogin':
@@ -450,6 +452,8 @@ function showLandingScreen(focusLogin = false) {
   destroyCharts();
   document.getElementById('app-shell').classList.add('d-none-strict');
   document.getElementById('login-screen').classList.add('d-none-strict');
+  const vs = document.getElementById('verify-screen');
+  if (vs) vs.classList.add('d-none-strict');
   document.getElementById('landing-screen').classList.remove('d-none-strict');
 
   const savedEmail = localStorage.getItem('ohse_remember_email') || '';
@@ -1985,8 +1989,11 @@ function openMcuCertificatePrint(id) {
 
         <div class="row mt-4 pt-2 align-items-end">
           <div class="col-7 small text-muted">
-            <div class="p-2 bg-light rounded border">
-              <strong>Alur Lanjutan:</strong> Gunakan Nomor Sertifikat <code class="fw-bold text-success">${esc(rec.no_sertifikat)}</code> untuk mengajukan <strong>Induksi</strong>, kemudian setelah Induksi Approved lanjutkan pengajuan <strong>Mine Permit &amp; SIMPER</strong> di ${esc(s.app_name || 'OHSE Portal')}.
+            <div class="d-flex align-items-center gap-3 p-2 bg-light rounded border">
+              <div class="pvc-qr-mini" style="width:64px;height:64px;">${generateQrSvg(buildCardVerifyUrl('mcu', rec.no_sertifikat || rec.id))}</div>
+              <div>
+                <strong>Verifikasi QR &amp; Alur Lanjutan:</strong> Scan QR untuk cek keaslian sertifikat ini. Gunakan Nomor <code class="fw-bold text-success">${esc(rec.no_sertifikat)}</code> untuk mengajukan <strong>Induksi</strong> &rarr; <strong>Mine Permit</strong>.
+              </div>
             </div>
           </div>
           <div class="col-5 text-center small">
@@ -3152,6 +3159,25 @@ async function handleQuickStatus(sheet, id, newStatus) {
   }
 }
 
+function generateQrSvg(text) {
+  try {
+    if (typeof window.qrcode === 'function') {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(String(text || ''));
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    }
+  } catch (e) {}
+  return '<div class="d-flex align-items-center justify-content-center h-100 small text-muted"><i class="bi bi-qr-code fs-2"></i></div>';
+}
+
+function buildCardVerifyUrl(type, code) {
+  const origin = (window.location.origin && window.location.origin.startsWith('http'))
+    ? window.location.origin
+    : 'https://ohse-portal-dbest.vercel.app';
+  return `${origin}/?verify=${encodeURIComponent(type || 'permit')}&code=${encodeURIComponent(code || '')}`;
+}
+
 function showPrintableCard(cardType, id) {
   const rec = APP.moduleDataCache.find(r => r.id === id);
   if (!rec) return;
@@ -3160,60 +3186,166 @@ function showPrintableCard(cardType, id) {
     return;
   }
   const s = APP.settings;
+  const appName = s.app_name || 'OHSE Portal';
+  const compName = s.company_name || 'OHSE Division';
+  const logoSmall = (s.logo_url && s.logo_url.trim())
+    ? `<img src="${esc(s.logo_url.trim())}" style="height:28px;max-width:90px;object-fit:contain;background:#fff;border-radius:4px;padding:2px;">`
+    : `<span style="display:inline-flex;transform:scale(0.82);">${DEFAULT_SVG_LOGO}</span>`;
+
   const initials = esc((rec.nama || rec.unit || 'ID').substring(0, 2).toUpperCase());
-  const avatarFallback = `<div class="avatar-circle mx-auto mb-2" style="width:76px;height:76px;font-size:24px;">${initials}</div>`;
+  const fallbackHtml = `<div class="pvc-photo-img d-flex align-items-center justify-content-center fw-bold fs-4 text-white" style="background:linear-gradient(135deg,#0f2957,#0ea5e9);">${initials}</div>`;
   const photoHtml = (rec.foto_url && String(rec.foto_url).startsWith('http'))
-    ? `<img src="${esc(rec.foto_url)}" class="id-card-photo mb-2" alt="Pas Foto" onerror="this.outerHTML='<div class=\\'avatar-circle mx-auto mb-2\\' style=\\'width:76px;height:76px;font-size:24px;\\'>${initials}</div>'">`
-    : avatarFallback;
+    ? `<img src="${esc(rec.foto_url)}" class="pvc-photo-img" alt="Pas Foto" onerror="this.outerHTML='<div class=\\'pvc-photo-img d-flex align-items-center justify-content-center fw-bold fs-4 text-white\\' style=\\'background:linear-gradient(135deg,#0f2957,#0ea5e9);\\'>${initials}</div>'">`
+    : fallbackHtml;
 
-  const isSimper = String(cardType).toUpperCase().includes('SIMPER');
-  const isPermit = String(cardType).toUpperCase().includes('PERMIT');
+  const upperType = String(cardType).toUpperCase();
+  const isSimper = upperType.includes('SIMPER');
+  const isPermit = upperType.includes('PERMIT');
+  const themeCls = isSimper ? 'pvc-simper' : (isPermit ? 'pvc-permit' : 'pvc-authority');
+  const verifyType = isSimper ? 'simper' : (isPermit ? 'permit' : 'authority');
+  const cardNo = rec.no_registrasi || rec.id;
+  const verifyUrl = buildCardVerifyUrl(verifyType, cardNo);
+  const qrSvg = generateQrSvg(verifyUrl);
 
-  let extraRows = '';
+  const highlightHtml = isSimper
+    ? `<div class="pvc-highlight-band"><div class="lbl">OTORITAS UNIT (SIMPER)</div><div class="val">${esc(rec.unit_authority || '-')}</div></div>`
+    : (isPermit
+      ? `<div class="pvc-highlight-band" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border-color:#0ea5e9;"><div class="lbl" style="color:#0369a1;">ZONA AKSES AREA KERJA</div><div class="val">${esc(rec.type_card || 'Full Access')} &nbsp;<span class="badge bg-danger ms-1">Gol. ${esc(rec.gol_darah || '-')}</span></div></div>`
+      : `<div class="pvc-highlight-band"><div class="lbl">KLASIFIKASI AUTHORITY</div><div class="val">${esc(rec.sertifikasi || rec.klasifikasi || '-')}</div></div>`);
+
+  let metaRows = '';
   if (isPermit) {
-    extraRows = `
-      <tr><td class="text-muted">NIK / Gol. Darah</td><td class="fw-semibold">${esc(rec.nik || '-')} / <strong>${esc(rec.gol_darah || '-')}</strong></td></tr>
-      <tr><td class="text-muted">Sertifikat MCU</td><td class="fw-semibold font-monospace">${esc(rec.no_sertifikat_mcu || '-')}</td></tr>
-      <tr><td class="text-muted">No. Induksi</td><td class="fw-semibold font-monospace">${esc(rec.no_induksi || '-')}</td></tr>
-      <tr><td class="text-muted">Area Akses</td><td class="fw-semibold">${esc(rec.type_card || '-')}</td></tr>`;
+    metaRows = `
+      <tr><td>Noid / ID</td><td>${esc(rec.noid || '-')}</td></tr>
+      <tr><td>NIK (KTP)</td><td>${esc(rec.nik || '-')}</td></tr>
+      <tr><td>Sertifikat MCU</td><td class="font-monospace">${esc(rec.no_sertifikat_mcu || '-')}</td></tr>
+      <tr><td>No. Induksi</td><td class="font-monospace">${esc(rec.no_induksi || '-')}</td></tr>
+      <tr><td>Tgl Lahir</td><td>${esc(rec.tanggal_lahir || '-')}</td></tr>`;
   } else if (isSimper) {
-    extraRows = `
-      <tr><td class="text-muted">No. Mine Permit</td><td class="fw-semibold font-monospace">${esc(rec.no_mine_permit || '-')}</td></tr>
-      <tr><td class="text-muted">Jenis SIM / SIMPOL</td><td class="fw-semibold">${esc(rec.jenis_sim || '-')} ${rec.simpol ? '(' + esc(rec.simpol) + ')' : ''}</td></tr>
-      <tr><td class="text-muted">Unit Authority</td><td class="fw-bold text-primary">${esc(rec.unit_authority || '-')}</td></tr>
-      <tr><td class="text-muted">Nilai Teori / Praktek</td><td class="fw-semibold">${esc(rec.nilai_p2h || '-')} / ${esc(rec.nilai_praktek || '-')}</td></tr>`;
+    metaRows = `
+      <tr><td>Noid / ID</td><td>${esc(rec.noid || '-')}</td></tr>
+      <tr><td>No. Mine Permit</td><td class="font-monospace">${esc(rec.no_mine_permit || '-')}</td></tr>
+      <tr><td>Jenis SIM / SIO</td><td>${esc(rec.jenis_sim || '-')}</td></tr>
+      <tr><td>No. SIMPOL</td><td>${esc(rec.simpol || '-')}</td></tr>
+      <tr><td>Skor Teori / Praktek</td><td>${esc(rec.nilai_p2h || '-')} / ${esc(rec.nilai_praktek || '-')}</td></tr>`;
   } else {
-    extraRows = `<tr><td class="text-muted">Akses / Unit</td><td class="fw-semibold">${esc(rec.type_card || rec.unit_authority || rec.sertifikasi || rec.unit || '-')}</td></tr>`;
+    metaRows = `
+      <tr><td>Noid / Kode</td><td>${esc(rec.noid || cardNo)}</td></tr>
+      <tr><td>Klasifikasi</td><td>${esc(rec.klasifikasi || '-')}</td></tr>
+      <tr><td>Sertifikasi</td><td>${esc(rec.sertifikasi || rec.unit || '-')}</td></tr>`;
   }
 
-  document.getElementById('detailModalTitle').textContent = 'Cetak ' + cardType + ' — ' + (rec.no_registrasi || rec.id);
+  const backEmergency = isPermit
+    ? `<div class="pvc-emergency-box"><div class="fw-bold text-danger"><i class="bi bi-telephone-fill me-1"></i>KONTAK DARURAT</div><div class="fw-semibold text-dark">${esc(rec.emergency_contact || rec.phone || 'Hubungi OHSE / Klinik Site')}</div></div>`
+    : `<div class="pvc-emergency-box" style="background:#ecfdf5;border-color:#a7f3d0;border-left-color:#059669;"><div class="fw-bold text-success"><i class="bi bi-truck me-1"></i>KETENTUAN SIMPER</div><div class="text-dark">Pemegang kartu hanya berwenang mengoperasikan unit <strong>${esc(rec.unit_authority || '-')}</strong> sesuai jenis <strong>${esc(rec.jenis_sim || '-')}</strong>.</div></div>`;
+
+  document.getElementById('detailModalTitle').textContent = 'Cetak Kartu PVC (Depan & Belakang) — ' + cardNo;
   document.getElementById('detailModalBody').innerHTML = `
-    <div id="print-card-area" class="py-2">
-      <div class="id-card-preview" style="width:360px;">
-        <div class="id-card-head">
-          <div class="fw-bold small opacity-75">${esc(s.company_name || s.app_name || 'OHSE Portal')}</div>
-          <div class="fs-5 fw-bold">${esc(cardType)}</div>
-          <div class="badge bg-warning text-dark mt-1 font-monospace">${esc(rec.no_registrasi || rec.id)}</div>
-        </div>
-        <div class="id-card-body">
-          <div class="text-center mb-3">
-            ${photoHtml}
-            <div class="fw-bold fs-6 text-primary">${esc(rec.nama || rec.unit || '-')}</div>
-            <div class="small text-muted">${esc(rec.jabatan || rec.type_merk || rec.klasifikasi || '')} ${rec.departemen ? '· ' + esc(rec.departemen) : ''}</div>
+    <div id="print-card-area">
+      <div class="pvc-sheet">
+        <!-- TAMPAK DEPAN -->
+        <div class="pvc-card ${themeCls}">
+          <div class="pvc-header">
+            <div class="pvc-header-top">
+              <div class="d-flex align-items-center gap-2">
+                ${logoSmall}
+                <div style="line-height:1.15;">
+                  <div class="fw-bold" style="font-size:12px;">${esc(appName)}</div>
+                  <div style="font-size:9.5px;opacity:0.85;">${esc(compName)}</div>
+                </div>
+              </div>
+              <span class="badge bg-success rounded-pill" style="font-size:9.5px;"><i class="bi bi-patch-check-fill me-1"></i>AKTIF</span>
+            </div>
+            <div class="pvc-type-strip">
+              <div class="pvc-type-label">${esc(cardType)}</div>
+              <div class="pvc-num-pill">${esc(cardNo)}</div>
+            </div>
           </div>
-          <table class="table table-sm table-borderless small mb-2">
-            <tr><td class="text-muted" style="width:42%;">Noid / Kode</td><td class="fw-semibold">${esc(rec.noid || rec.no_registrasi || '-')}</td></tr>
-            <tr><td class="text-muted">Perusahaan</td><td class="fw-semibold">${esc(rec.perusahaan || '-')}</td></tr>
-            ${extraRows}
-            <tr><td class="text-muted">Berlaku s/d</td><td class="fw-bold text-danger">${esc(rec.expired_date || '-')}</td></tr>
-            ${rec.approved_by ? `<tr><td class="text-muted">Disetujui Oleh</td><td class="fw-semibold text-success">${esc(rec.approved_by)}</td></tr>` : ''}
-          </table>
-          <div class="text-center border-top pt-2 small text-muted">${esc(s.app_name || 'OHSE Portal')} Verified &middot; <strong class="text-success">APPROVED</strong></div>
+
+          <div class="pvc-body">
+            <div class="pvc-profile-row">
+              <div class="pvc-photo-box">
+                ${photoHtml}
+                <span class="pvc-photo-check" title="Terverifikasi"><i class="bi bi-check-lg"></i></span>
+              </div>
+              <div style="min-width:0;">
+                <div class="pvc-emp-name">${esc(rec.nama || rec.unit || '-')}</div>
+                <div class="pvc-emp-role">${esc(rec.jabatan || rec.type_merk || '')}${rec.departemen ? ' &middot; ' + esc(rec.departemen) : ''}</div>
+                <div class="pvc-company-pill">${esc(rec.perusahaan || '-')}</div>
+              </div>
+            </div>
+
+            ${highlightHtml}
+
+            <table class="pvc-meta-table">${metaRows}</table>
+
+            <div class="pvc-bottom-strip">
+              <div class="pvc-exp-box">
+                <div class="lbl">Berlaku Hingga</div>
+                <div class="val">${esc(rec.expired_date || '-')}</div>
+                <div style="font-size:9.5px;color:#059669;font-weight:700;"><i class="bi bi-shield-check me-1"></i>Scan QR Verifikasi</div>
+              </div>
+              <div class="pvc-qr-mini">${qrSvg}</div>
+            </div>
+          </div>
+
+          <div class="pvc-footer-bar">
+            <span>TAMPAK DEPAN</span>
+            <span class="fw-semibold text-success">VERIFIED DIGITAL ID</span>
+          </div>
+        </div>
+
+        <!-- TAMPAK BELAKANG -->
+        <div class="pvc-card ${themeCls}">
+          <div class="pvc-header" style="padding:11px 16px;">
+            <div class="d-flex justify-content-between align-items-center">
+              <div class="fw-bold" style="font-size:12px;letter-spacing:0.6px;color:#facc15;">VERIFIKASI QR &amp; ATURAN K3</div>
+              <div class="pvc-num-pill">${esc(cardNo)}</div>
+            </div>
+          </div>
+
+          <div class="pvc-body">
+            <div class="text-center mb-3">
+              <div class="pvc-qr-large">${qrSvg}</div>
+              <div class="fw-bold text-primary" style="font-size:11.5px;">SCAN QR CODE UNTUK VERIFIKASI LIVE</div>
+              <div class="text-muted" style="font-size:9.8px;">Arahkan kamera HP di pos keamanan / lapangan untuk mengecek status aktif &amp; masa berlaku secara real-time.</div>
+            </div>
+
+            ${backEmergency}
+
+            <div class="fw-bold text-dark mb-1" style="font-size:10.5px;">KETENTUAN PEMEGANG KARTU:</div>
+            <ol class="pvc-back-rules">
+              <li>Kartu ini wajib dibawa dan ditunjukkan saat memasuki &amp; bekerja di area operasional.</li>
+              <li>Kartu bersifat pribadi dan dilarang dipindahtangankan kepada orang lain.</li>
+              <li>Wajib mematuhi seluruh prosedur K3, LOTO, rambu keselamatan, dan APD wajib.</li>
+              <li>Segera laporkan ke Divisi OHSE apabila kartu hilang, rusak, atau masa berlaku habis.</li>
+            </ol>
+
+            <div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-end" style="font-size:10px;">
+              <div>
+                <div class="text-muted">Disetujui Secara Digital:</div>
+                <div class="fw-bold text-dark">${esc(rec.approved_by || 'OHSE Approver')}</div>
+                <div class="text-muted">${esc(rec.approved_at || rec.tanggal || '-')}</div>
+              </div>
+              <div class="text-end">
+                <span class="badge bg-success-subtle text-success border border-success-subtle">APPROVED</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pvc-footer-bar">
+            <span>TAMPAK BELAKANG</span>
+            <span>${esc(appName)}</span>
+          </div>
         </div>
       </div>
     </div>`;
+
   document.getElementById('detailModalFooter').innerHTML = `
-    <button class="btn btn-primary btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print / Unduh PDF</button>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary btn-sm rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print / Simpan PDF (Depan &amp; Belakang)</button>
+      <a href="${esc(verifyUrl)}" target="_blank" class="btn btn-outline-success btn-sm rounded-pill px-3"><i class="bi bi-qr-code-scan me-1"></i>Uji Halaman Scan QR</a>
+    </div>
     <button class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>`;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
 }
@@ -3658,8 +3790,112 @@ function openMasSelamat() {
 }
 
 /* ============================================================================
- * 12. BOOTSTRAP ON PAGE LOAD (LOAD PUBLIC BRANDING -> CHECK SESSION OR LANDING)
+ * 12. PUBLIC QR VERIFICATION VIEW (TANPA LOGIN) & BOOTSTRAP ON PAGE LOAD
  * ============================================================================ */
+async function renderPublicVerifyScreen(type, code) {
+  stopConstellationCanvas();
+  document.getElementById('landing-screen').classList.add('d-none-strict');
+  document.getElementById('login-screen').classList.add('d-none-strict');
+  document.getElementById('app-shell').classList.add('d-none-strict');
+  document.getElementById('verify-screen').classList.remove('d-none-strict');
+
+  const box = document.getElementById('verify-result-card');
+  const inp = document.getElementById('manual-verify-code');
+  if (inp) inp.value = code || '';
+
+  box.innerHTML = `<div class="text-center py-5 px-3"><div class="spinner-border text-success mb-3"></div><div class="fw-semibold text-dark">Memeriksa keaslian kartu <code>${esc(code)}</code>...</div></div>`;
+
+  try {
+    const res = await gasCall('apiVerifyCard', { type: type || '', code: code || '' });
+    if (res && res.settings) applyAppBranding(res.settings);
+
+    if (!res || !res.found) {
+      box.innerHTML = `
+        <div class="verify-banner is-invalid">
+          <div class="verify-banner-ic"><i class="bi bi-x-lg"></i></div>
+          <h4 class="fw-bold text-white mb-1">${esc((res && res.statusLabel) || 'KARTU TIDAK DITEMUKAN')}</h4>
+          <div class="small opacity-90">${esc((res && res.message) || 'Nomor kartu tidak terdaftar di sistem resmi.')}</div>
+        </div>
+        <div class="p-4 text-center small text-muted">
+          Pastikan QR Code berasal dari kartu resmi yang dicetak melalui <strong>${esc(APP.settings.app_name || 'OHSE Portal')}</strong>.
+        </div>`;
+      return;
+    }
+
+    const c = res.card;
+    const bannerCls = res.valid ? 'is-valid' : (res.statusCode === 'EXPIRED' ? 'is-expired' : 'is-invalid');
+    const bannerIc = res.valid ? 'bi-patch-check-fill' : (res.statusCode === 'EXPIRED' ? 'bi-exclamation-triangle-fill' : 'bi-shield-x');
+    const initials = esc((c.nama || 'ID').substring(0, 2).toUpperCase());
+    const photoHtml = (c.foto_url && String(c.foto_url).startsWith('http'))
+      ? `<img src="${esc(c.foto_url)}" class="pvc-photo-img mx-auto mb-2" style="width:92px;height:112px;" alt="Pas Foto" onerror="this.outerHTML='<div class=\\'avatar-circle mx-auto mb-2\\' style=\\'width:82px;height:82px;font-size:26px;\\'>${initials}</div>'">`
+      : `<div class="avatar-circle mx-auto mb-2" style="width:82px;height:82px;font-size:26px;">${initials}</div>`;
+
+    const extraBadges = [];
+    if (c.type_card) extraBadges.push(`<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">Akses: ${esc(c.type_card)}</span>`);
+    if (c.unit_authority) extraBadges.push(`<span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1 fw-bold">Unit: ${esc(c.unit_authority)}</span>`);
+    if (c.jenis_sim) extraBadges.push(`<span class="badge bg-info-subtle text-dark border px-2 py-1">${esc(c.jenis_sim)}</span>`);
+    if (c.gol_darah && c.gol_darah !== '-') extraBadges.push(`<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Gol. Darah ${esc(c.gol_darah)}</span>`);
+
+    box.innerHTML = `
+      <div class="verify-banner ${bannerCls}">
+        <div class="verify-banner-ic"><i class="bi ${bannerIc}"></i></div>
+        <div class="small text-uppercase fw-bold opacity-90" style="letter-spacing:1px;">${esc(res.cardType)}</div>
+        <h3 class="fw-bold text-white mb-1">${esc(res.statusLabel)}</h3>
+        <div class="badge bg-white text-dark rounded-pill px-3 py-1 font-monospace mt-1">${esc(c.no_registrasi)}</div>
+      </div>
+
+      <div class="p-4">
+        <div class="text-center mb-3">
+          ${photoHtml}
+          <h5 class="fw-bold text-dark mb-0">${esc(c.nama)}</h5>
+          <div class="small text-muted">${esc(c.jabatan)}${c.departemen && c.departemen !== '-' ? ' &middot; ' + esc(c.departemen) : ''}</div>
+          <div class="fw-semibold text-primary small mt-1">${esc(c.perusahaan)}</div>
+          ${extraBadges.length ? `<div class="d-flex flex-wrap justify-content-center gap-1 mt-2">${extraBadges.join('')}</div>` : ''}
+        </div>
+
+        <table class="table table-sm table-bordered small mb-3">
+          <tr><th class="bg-light text-muted" style="width:42%;">Noid / ID</th><td class="fw-semibold">${esc(c.noid)}</td></tr>
+          <tr><th class="bg-light text-muted">Status Sistem</th><td>${statusBadge(c.status)}</td></tr>
+          <tr><th class="bg-light text-muted">Berlaku Hingga</th><td class="fw-bold ${res.statusCode === 'EXPIRED' ? 'text-danger' : 'text-success'}">${esc(c.expired_date)} <span class="ms-1">${zoneBadge(c.expired_zone, c.expired_label)}</span></td></tr>
+          ${c.no_sertifikat_mcu ? `<tr><th class="bg-light text-muted">Sertifikat MCU</th><td class="font-monospace fw-semibold text-success">${esc(c.no_sertifikat_mcu)}</td></tr>` : ''}
+          ${c.no_induksi ? `<tr><th class="bg-light text-muted">No. Induksi</th><td class="font-monospace fw-semibold">${esc(c.no_induksi)}</td></tr>` : ''}
+          ${c.no_mine_permit ? `<tr><th class="bg-light text-muted">No. Mine Permit</th><td class="font-monospace fw-semibold">${esc(c.no_mine_permit)}</td></tr>` : ''}
+          <tr><th class="bg-light text-muted">Disetujui Oleh</th><td>${esc(c.approved_by)} ${c.approved_at && c.approved_at !== '-' ? '<span class="text-muted">(' + esc(c.approved_at) + ')</span>' : ''}</td></tr>
+        </table>
+
+        <div class="text-center text-muted" style="font-size:11px;">
+          <i class="bi bi-clock-history me-1"></i>Diverifikasi real-time pada ${esc(res.verifiedAt || '-')}
+        </div>
+      </div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="p-4 text-center"><div class="text-danger fw-bold mb-2">Gagal Menghubungi Server Verifikasi</div><div class="small text-muted">${esc(err.message)}</div></div>`;
+  }
+}
+
+function handleManualVerifySubmit(e) {
+  e.preventDefault();
+  const code = (document.getElementById('manual-verify-code')?.value || '').trim();
+  if (!code) return;
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('verify', 'auto');
+    url.searchParams.set('code', code);
+    window.history.replaceState({}, '', url.toString());
+  } catch (err) {}
+  renderPublicVerifyScreen('auto', code);
+}
+
+function exitVerifyScreen() {
+  document.getElementById('verify-screen').classList.add('d-none-strict');
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('verify');
+    url.searchParams.delete('code');
+    window.history.replaceState({}, '', url.pathname);
+  } catch (e) {}
+  showLandingScreen();
+}
+
 async function loadPublicConfig() {
   try {
     const res = await gasCall('apiGetPublicConfig');
@@ -3678,6 +3914,14 @@ async function loadPublicConfig() {
 }
 
 window.addEventListener('DOMContentLoaded', async function () {
+  const qs = new URLSearchParams(window.location.search);
+  const verifyType = qs.get('verify');
+  const verifyCode = qs.get('code');
+  if (verifyType && verifyCode) {
+    renderPublicVerifyScreen(verifyType, verifyCode);
+    return;
+  }
+
   await loadPublicConfig();
 
   if (APP.token) {
